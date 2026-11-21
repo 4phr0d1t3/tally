@@ -1,0 +1,2673 @@
+import { Date, DatePickerPopup, ListView, Palette } from "std-widgets.slint";
+
+export enum MoveKind { expense, income, transfer }
+
+// What is wrong with the last thing the user tried to add.
+export enum Problem { none, amount, same-wallet, name, save, days }
+
+// A calendar day, with what is needed to name it.
+export struct Day {
+    // 0: today, 1: yesterday, 2: any other day.
+    relative: int,
+    // 0: Monday ... 6: Sunday.
+    weekday: int,
+    day: int,
+    // 1 to 12.
+    month: int,
+    year: int,
+    // Not this year.
+    show-year: bool,
+}
+
+export struct Entry {
+    // Position in the ledger.
+    index: int,
+    // First movement of its day: the day's title and total go above it.
+    first: bool,
+    date: Day,
+    // Sum of the day's expenses and income, like the amounts: "+$1,200.00"
+    // when it adds up, "$350.50" when it takes away.
+    day-total: string,
+    day-gain: bool,
+    kind: MoveKind,
+    // In the user's currency, with "+" for income: "+$12,000.00".
+    amount: string,
+    // The movement's name, or its category. Empty: the kind is shown instead.
+    title: string,
+    // The wallet ("Cash → Santander" for transfers), after the category when
+    // the title is the name.
+    detail: string,
+    // Its badge: see `Theme.badge-color`.
+    icon: int,
+    group: int,
+    wallet-color: int,
+}
+
+export struct WalletRow {
+    name: string,
+    balance: string,
+    negative: bool,
+    icon: int,
+    // Index into `Theme.palette`.
+    color: int,
+}
+
+export struct CategoryRow {
+    name: string,
+    // Index into `Groups.labels`, the same as `Group` in core.
+    group: int,
+    // First row of its group: the group's title goes above it.
+    first: bool,
+    // "Other" catches everything, so it cannot be archived.
+    locked: bool,
+    icon: int,
+}
+
+// A category the movement form can pick. `row` is its position in
+// `expense-categories` or `income-categories`.
+export struct Choice {
+    name: string,
+    icon: int,
+    group: int,
+    row: int,
+}
+
+// The choices of one group, for the category picker.
+export struct ChoiceSection {
+    group: int,
+    items: [Choice],
+}
+
+export struct DefaultCategory {
+    name: string,
+    group: int,
+    icon: int,
+}
+
+// Everything Rust reads and writes, shared by every component.
+export global Tally {
+    in property <string> balance;
+    in property <[Entry]> entries;
+    // Only items that are not archived.
+    in property <[WalletRow]> wallets;
+    in property <[Choice]> expense-categories;
+    in property <[Choice]> income-categories;
+    in property <[ChoiceSection]> expense-sections;
+    in property <[ChoiceSection]> income-sections;
+    in property <[CategoryRow]> categories;
+    in-out property <Problem> problem;
+
+    // Movement form. `editing-movement` is a position in the ledger, or -1 for
+    // a new one. The indexes are rows of the lists above.
+    in-out property <int> editing-movement: -1;
+    in-out property <MoveKind> kind;
+    in-out property <Date> date-input;
+    in-out property <string> amount-input;
+    in-out property <string> name-input;
+    in-out property <int> category-index;
+    in-out property <int> from-index;
+    in-out property <int> to-index;
+    // Moves `date-input` by `delta` days.
+    callback shift-date(delta: int);
+
+    // Wallet form. `editing-wallet` is a row in `wallets`, or -1 for a new one.
+    in-out property <int> editing-wallet: -1;
+    in-out property <string> wallet-name-input;
+    in-out property <string> initial-input;
+    in-out property <int> wallet-icon-input;
+    in-out property <int> wallet-color-input;
+
+    // Category form. `editing-category` is a row in `categories`, or -1 for a
+    // new one.
+    in-out property <int> editing-category;
+    in-out property <string> category-name-input;
+    in-out property <int> group-input;
+    in-out property <int> category-icon-input;
+
+    // Longest text each field can store, in bytes (UTF-8: accented letters
+    // take 2, emoji 4).
+    in property <int> name-max;
+    in property <int> item-max;
+    // `text` cut to at most `max` bytes, at a character boundary.
+    pure callback cut(text: string, max: int) -> string;
+
+    // Money is written the user's currency's way: "$1,230.00", "1.230,00 €".
+    in property <string> currency-prefix;
+    in property <string> currency-suffix;
+    // "MXN · $" for each currency the user can pick, and the one in use.
+    in property <[string]> currencies;
+    in property <int> currency-index;
+    // Currency picker.
+    in-out property <int> currency-choice;
+    callback set-currency();
+    // Amount fields fill from the right, as in a cash register: what was
+    // typed, rewritten as an amount ("123" becomes "1.23"; "" stays empty, so
+    // the field shows its "0"). A "-" anywhere keeps it negative.
+    pure callback retype(text: string) -> string;
+    // The same amount with the other sign.
+    pure callback negate(text: string) -> string;
+
+    // In local time.
+    in property <Date> today;
+    // The period `entries` holds. Kind 0: day, 1: week, 2: month, 3: year,
+    // 4: the last `period-days` days, 5: everything. `period-start` and
+    // `period-end` are its first and last day (unused for everything), and
+    // `period-current` says whether it ends today.
+    in property <int> period-kind: 2;
+    in property <Day> period-start;
+    in property <Day> period-end;
+    in property <int> period-days: 7;
+    in property <bool> period-current;
+    // Shows the period `delta` periods away from the current one.
+    callback shift-period(delta: int);
+
+    // Period picker.
+    in-out property <int> period-choice;
+    in-out property <string> days-input;
+    callback set-period();
+    pure callback day-of(date: Date) -> Day;
+
+    // Adds a movement, or saves the one being edited.
+    callback add-movement();
+    // Fills the movement form with the movement at this ledger position.
+    callback edit-movement(int);
+    callback delete-movement();
+    // Adds a wallet, or saves the one being edited.
+    callback save-wallet();
+    callback archive-wallet();
+    callback save-category();
+    callback archive-category();
+
+    // How each category group looks, in `Groups.labels` order: its name (""
+    // for the default one) and its color, an index into `Theme.palette`.
+    in property <[string]> group-names;
+    in property <[int]> group-colors;
+    // Group form: `editing-group` is a position in `Groups.labels`.
+    in-out property <int> editing-group;
+    in-out property <string> group-name-input;
+    in-out property <int> group-color-input;
+    callback save-group();
+}
+
+// Default names of the category groups, in the same order as `Group` in
+// core/src/catalog.rs. The user can rename them: use `name`.
+global Groups {
+    out property <[string]> labels: [
+        @tr("Other"),
+        @tr("Housing"),
+        @tr("Food"),
+        @tr("Transportation"),
+        @tr("Entertainment"),
+        @tr("Health"),
+        @tr("Shopping"),
+        @tr("Services"),
+        @tr("Education"),
+        @tr("Travel"),
+        @tr("Income"),
+        @tr("Savings"),
+    ];
+
+    // The user's name for `group`, or the default one.
+    public pure function name(group: int) -> string {
+        return Tally.group-names[group] != "" ? Tally.group-names[group] : self.labels[group];
+    }
+}
+
+// The badge icons. The position is what catalog slots store: never reorder,
+// only append.
+global Icons {
+    out property <[image]> list: [
+        @image-url("icons/badge/00-box.svg"),
+        @image-url("icons/badge/01-wallet.svg"),
+        @image-url("icons/badge/02-card.svg"),
+        @image-url("icons/badge/03-bank.svg"),
+        @image-url("icons/badge/04-cash.svg"),
+        @image-url("icons/badge/05-house.svg"),
+        @image-url("icons/badge/06-heart.svg"),
+        @image-url("icons/badge/07-chart.svg"),
+        @image-url("icons/badge/08-coins.svg"),
+        @image-url("icons/badge/09-cart.svg"),
+        @image-url("icons/badge/10-food.svg"),
+        @image-url("icons/badge/11-coffee.svg"),
+        @image-url("icons/badge/12-car.svg"),
+        @image-url("icons/badge/13-train.svg"),
+        @image-url("icons/badge/14-parking.svg"),
+        @image-url("icons/badge/15-cinema.svg"),
+        @image-url("icons/badge/16-bowling.svg"),
+        @image-url("icons/badge/17-billiards.svg"),
+        @image-url("icons/badge/18-music.svg"),
+        @image-url("icons/badge/19-play.svg"),
+        @image-url("icons/badge/20-pill.svg"),
+        @image-url("icons/badge/21-cross.svg"),
+        @image-url("icons/badge/22-dumbbell.svg"),
+        @image-url("icons/badge/23-shirt.svg"),
+        @image-url("icons/badge/24-phone.svg"),
+        @image-url("icons/badge/25-bolt.svg"),
+        @image-url("icons/badge/26-drop.svg"),
+        @image-url("icons/badge/27-flame.svg"),
+        @image-url("icons/badge/28-wifi.svg"),
+        @image-url("icons/badge/29-dollar.svg"),
+        @image-url("icons/badge/30-percent.svg"),
+        @image-url("icons/badge/31-wrench.svg"),
+        @image-url("icons/badge/32-gift.svg"),
+        @image-url("icons/badge/33-plane.svg"),
+        @image-url("icons/badge/34-book.svg"),
+        @image-url("icons/badge/35-transfer.svg"),
+    ];
+    // Shown for transfers.
+    out property <int> transfer: 35;
+}
+
+// Names of days, in the user's language.
+global Dates {
+    out property <[string]> months: [
+        @tr("Jan"), @tr("Feb"), @tr("Mar"), @tr("Apr"), @tr("May"), @tr("Jun"),
+        @tr("Jul"), @tr("Aug"), @tr("Sep"), @tr("Oct"), @tr("Nov"), @tr("Dec"),
+    ];
+    out property <[string]> weekdays: [
+        @tr("Monday"), @tr("Tuesday"), @tr("Wednesday"), @tr("Thursday"), @tr("Friday"),
+        @tr("Saturday"), @tr("Sunday"),
+    ];
+
+    out property <[string]> long-months: [
+        @tr("January"), @tr("February"), @tr("March"), @tr("April"), @tr("May"), @tr("June"),
+        @tr("July"), @tr("August"), @tr("September"), @tr("October"), @tr("November"),
+        @tr("December"),
+    ];
+
+    // "November 2026".
+    public pure function month-title(year: int, month: int) -> string {
+        return @tr("{0} {1}", self.long-months[month - 1], year);
+    }
+
+    // "17 – 23 Nov", "28 Oct – 3 Nov" or "29 Dec 2025 – 4 Jan 2026".
+    public pure function range(a: Day, b: Day) -> string {
+        if a.year != b.year {
+            return @tr("{0} {1} {2} – {3} {4} {5}", a.day, self.months[a.month - 1], a.year, b.day, self.months[b.month - 1], b.year);
+        }
+        if a.month != b.month {
+            return @tr("{0} {1} – {2} {3}", a.day, self.months[a.month - 1], b.day, self.months[b.month - 1]);
+        }
+        return @tr("{0} – {1} {2}", a.day, b.day, self.months[b.month - 1]);
+    }
+
+    // Title of the period the movements list shows (see `Tally.period-kind`).
+    public pure function period-title(kind: int, start: Day, end: Day, days: int, current: bool) -> string {
+        if kind == 0 {
+            return self.title(start);
+        }
+        if kind == 2 {
+            return self.month-title(start.year, start.month);
+        }
+        if kind == 3 {
+            return start.year;
+        }
+        if kind == 5 {
+            return @tr("All time");
+        }
+        if kind == 4 && current {
+            return days == 1 ? @tr("Today") : @tr("Last {0} days", days);
+        }
+        return self.range(start, end);
+    }
+
+    // "Today", "Yesterday", "Friday 21 Nov" or "Friday 21 Nov 2025".
+    public pure function title(d: Day) -> string {
+        if d.relative == 0 {
+            return @tr("Today");
+        }
+        if d.relative == 1 {
+            return @tr("Yesterday");
+        }
+        if d.show-year {
+            return @tr("{0} {1} {2} {3}", self.weekdays[d.weekday], d.day, self.months[d.month - 1], d.year);
+        }
+        return @tr("{0} {1} {2}", self.weekdays[d.weekday], d.day, self.months[d.month - 1]);
+    }
+}
+
+// The iOS type scale; every text uses one of these.
+global Type {
+    out property <length> large-title: 34px;
+    out property <length> title1: 28px;
+    out property <length> title2: 22px;
+    out property <length> title: 20px;
+    out property <length> body: 17px;
+    out property <length> callout: 15px;
+    out property <length> footnote: 13px;
+    out property <length> caption: 11px;
+    // The amount being typed.
+    out property <length> amount: 60px;
+    out property <length> amount-symbol: 30px;
+}
+
+// iOS system colors, which change with dark mode.
+global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> red: dark ? #ff453a : #ff3b30;
+    out property <color> green: dark ? #30d158 : #34c759;
+    out property <color> accent: dark ? #0a84ff : #007aff;
+    // Every save button, and every delete or archive button, wherever it is:
+    // accent stays for choosing and moving around.
+    out property <color> save: green;
+    out property <color> remove: red;
+    // A remove button after its first tap: one more tap removes.
+    out property <color> remove-armed: dark ? #c9302c : #c62828;
+    out property <color> separator: dark ? #38383a : #c6c6c8;
+    out property <color> fill: dark ? #2c2c2e : #e9e9eb;
+    out property <color> raised: dark ? #636366 : #ffffff;
+    out property <color> sheet: dark ? #1c1c1e : #f2f2f7;
+    // Text fields and unselected chips, on a sheet.
+    out property <color> field: dark ? #2c2c2e : #ffffff;
+    // The chosen kind of movement.
+    out property <color> chip: dark ? #000000 : #dcdce1;
+    // Stand-in for Liquid Glass: Slint cannot blur what is behind, so it is
+    // translucent with a thin edge and a soft shadow.
+    out property <color> glass: dark ? #2c2c2ee0 : #ffffffe0;
+    out property <color> glass-edge: dark ? #ffffff26 : #0000000f;
+    // Apple's minimum touch target.
+    out property <length> touch: 44px;
+    // Every icon in a circle (badges and round buttons) is this share of the
+    // circle's size.
+    out property <float> icon-ratio: 0.5;
+    out property <length> margin: 16px;
+    // Height of the floating tab bar and of the round + button next to it.
+    out property <length> bar: 56px;
+
+    // The colors wallets and category groups can have. The position is
+    // stored: only append. The first ten were the wallets' only choices; the
+    // groups start with the ones in `AppWindow.default-group-colors`.
+    out property <[color]> palette: [
+        #636366, #e05a5a, #f0a04b, #e5b93c, #4fc785,
+        #42bdb3, #5e9ff0, #7b7ff0, #a98cf0, #e88cc4,
+        #8e8e93, #ac8e68, #4cb8e8, #9cc244,
+    ];
+
+    public pure function group-color(group: int) -> color {
+        return self.palette[Tally.group-colors[group]];
+    }
+
+    // A badge's color: its category group's if `group` >= 0, its wallet's if
+    // it is -1, gray (transfers) if it is -2.
+    public pure function badge-color(group: int, wallet-color: int) -> color {
+        if group >= 0 {
+            return self.group-color(group);
+        }
+        if group == -1 {
+            return self.palette[wallet-color];
+        }
+        return #8e8e93;
+    }
+}
+
+// A small colored dot beside a label: type chips and settings rows.
+component Dot inherits Rectangle {
+    in property <color> tint;
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    background: root.tint;
+}
+
+// A circle with an icon: how wallets and categories are told apart.
+component Badge inherits Rectangle {
+    in property <int> icon;
+    in property <color> tint;
+    in property <length> size: 36px;
+
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: root.tint;
+
+    Image {
+        source: Icons.list[root.icon];
+        colorize: white;
+        width: root.size * Theme.icon-ratio;
+        height: self.width;
+    }
+}
+
+// A text field in the app's own style, that never holds more than
+// `max-bytes`.
+component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <int> max-bytes;
+    in property <InputType> input-type: InputType.text;
+    callback edited();
+
+    min-height: 48px;
+    border-radius: 10px;
+    background: Theme.field;
+
+    TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text <=> root.text;
+        input-type: root.input-type;
+        vertical-alignment: center;
+        edited => {
+            // Typing past the limit puts the text back as it was.
+            self.text = Tally.cut(self.text, root.max-bytes);
+            root.edited();
+        }
+    }
+
+    if root.text == "": Text {
+        x: 12px;
+        height: parent.height;
+        text: root.placeholder;
+        opacity: 0.35;
+        vertical-alignment: center;
+    }
+}
+
+// The ">" at the end of a row that opens something.
+component Chevron inherits Image {
+    source: @image-url("icons/chevron-right.svg");
+    colorize: Palette.foreground;
+    opacity: 0.3;
+    width: 14px;
+    height: 14px;
+}
+
+component ErrorText inherits Text {
+    color: Theme.red;
+    wrap: word-wrap;
+}
+
+component Divider inherits Rectangle {
+    // 1px: half a pixel can vanish at scale 1.
+    height: 1px;
+    background: Theme.separator;
+}
+
+// A row of the movement form: something on the left, "Label: value", and
+// whatever goes on the right as children. Tapping it calls `clicked`.
+component FormRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    callback clicked();
+
+    min-height: 60px;
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 14px;
+        alignment: start;
+        @children
+        Text {
+            text: root.label;
+            font-size: Type.body;
+            opacity: 0.75;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.value;
+            font-size: Type.body;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+component MovementForm inherits VerticalLayout {
+    // Opens the picker: 0: category, 1: wallet it comes from, 2: wallet it
+    // goes to.
+    callback pick(int);
+
+    property <[Choice]> choices: Tally.kind == MoveKind.income ? Tally.income-categories : Tally.expense-categories;
+    property <bool> has-category: Tally.category-index >= 0 && Tally.category-index < self.choices.length;
+    property <Choice> category: self.has-category ? self.choices[Tally.category-index] : { name: "", icon: 0, group: 0, row: -1 };
+    property <WalletRow> from: Tally.wallets[Tally.from-index];
+    property <WalletRow> to: Tally.wallets[Tally.to-index];
+
+    spacing: 0;
+
+    // The amount, big and centered: "$0". Digits come in from the right.
+    HorizontalLayout {
+        alignment: center;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 2px;
+        Text {
+            text: Tally.currency-prefix;
+            font-size: Type.amount-symbol;
+            vertical-alignment: center;
+        }
+
+        Rectangle {
+            width: max(40px, amount.preferred-width + 4px);
+            height: 72px;
+            amount := TextInput {
+                text <=> Tally.amount-input;
+                font-size: Type.amount;
+                input-type: number;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                edited => {
+                    self.text = Tally.retype(self.text);
+                    // The amount is all digits and separators, one byte each.
+                    self.set-selection-offsets(self.text.character-count, self.text.character-count);
+                }
+            }
+
+            if amount.text == "": Text {
+                text: "0";
+                font-size: Type.amount;
+                opacity: 0.35;
+            }
+        }
+
+        if Tally.currency-suffix != "": Text {
+            text: Tally.currency-suffix;
+            font-size: Type.amount-symbol;
+            vertical-alignment: center;
+        }
+    }
+
+    // EXPENSE  INCOME  TRANSFER, the chosen one on a dark pill.
+    HorizontalLayout {
+        alignment: center;
+        spacing: 4px;
+        padding-bottom: 16px;
+        for label[i] in [@tr("Expense"), @tr("Income"), @tr("Transfer")]: Rectangle {
+            property <bool> chosen: i == (Tally.kind == MoveKind.expense ? 0 : Tally.kind == MoveKind.income ? 1 : 2);
+            width: word.preferred-width + 36px;
+            height: 40px;
+            border-radius: self.height / 2;
+            background: self.chosen ? Theme.chip : transparent;
+            animate background { duration: 150ms; }
+            word := Text {
+                text: label.to-uppercase();
+                font-size: Type.footnote;
+                font-weight: 600;
+                letter-spacing: 2px;
+            }
+
+            TouchArea {
+                clicked => {
+                    Tally.kind = i == 0 ? MoveKind.expense : i == 1 ? MoveKind.income : MoveKind.transfer;
+                    // Expenses and income have different category lists.
+                    Tally.category-index = 0;
+                }
+            }
+        }
+    }
+
+    Divider { }
+
+    if Tally.kind != MoveKind.transfer: FormRow {
+        label: @tr("Category:");
+        value: root.has-category ? root.category.name : "—";
+        clicked => {
+            root.pick(0);
+        }
+        Badge {
+            y: (parent.height - self.height) / 2;
+            icon: root.category.icon;
+            tint: Theme.group-color(root.category.group);
+        }
+    }
+    if Tally.kind != MoveKind.transfer: Divider { }
+
+    FormRow {
+        label: Tally.kind == MoveKind.income ? @tr("To:") : @tr("From:");
+        value: root.from.name;
+        clicked => {
+            root.pick(1);
+        }
+        Badge {
+            y: (parent.height - self.height) / 2;
+            icon: root.from.icon;
+            tint: Theme.palette[root.from.color];
+        }
+    }
+
+    Divider { }
+
+    if Tally.kind == MoveKind.transfer: FormRow {
+        label: @tr("To:");
+        value: root.to.name;
+        clicked => {
+            root.pick(2);
+        }
+        Badge {
+            y: (parent.height - self.height) / 2;
+            icon: root.to.icon;
+            tint: Theme.palette[root.to.color];
+        }
+    }
+    if Tally.kind == MoveKind.transfer: Divider { }
+
+    // Description: the movement's name.
+    Rectangle {
+        min-height: 60px;
+        HorizontalLayout {
+            spacing: 14px;
+            Rectangle {
+                width: 36px;
+                Image {
+                    source: @image-url("icons/note.svg");
+                    colorize: Palette.foreground;
+                    width: 24px;
+                    height: 24px;
+                }
+            }
+
+            Rectangle {
+                note := TextInput {
+                    text <=> Tally.name-input;
+                    font-size: Type.body;
+                    vertical-alignment: center;
+                    edited => {
+                        self.text = Tally.cut(self.text, Tally.name-max);
+                    }
+                }
+
+                if note.text == "": Text {
+                    x: 0;
+                    text: @tr("Description");
+                    font-size: Type.body;
+                    opacity: 0.35;
+                }
+            }
+        }
+    }
+
+    Divider { }
+
+    // Date, with arrows for the day before and after.
+    Rectangle {
+        min-height: 60px;
+        HorizontalLayout {
+            spacing: 14px;
+            Rectangle {
+                width: 36px;
+                Image {
+                    source: @image-url("icons/calendar.svg");
+                    colorize: Palette.foreground;
+                    width: 24px;
+                    height: 24px;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                Text {
+                    x: 0;
+                    text: Dates.title(Tally.day-of(Tally.date-input));
+                    font-size: Type.body;
+                }
+
+                TouchArea {
+                    clicked => {
+                        picker.show();
+                    }
+                }
+            }
+
+            for delta in [-1, 1]: Rectangle {
+                width: Theme.touch;
+                Image {
+                    source: delta < 0 ? @image-url("icons/chevron-left.svg") : @image-url("icons/chevron-right.svg");
+                    colorize: Palette.foreground;
+                    width: 22px;
+                    height: 22px;
+                }
+
+                TouchArea {
+                    clicked => {
+                        Tally.shift-date(delta);
+                    }
+                }
+            }
+        }
+    }
+
+    picker := DatePickerPopup {
+        title: @tr("Date");
+        date: Tally.date-input;
+        x: (root.width - self.width) / 2;
+        accepted(date) => {
+            Tally.date-input = date;
+            self.close();
+        }
+        canceled => {
+            self.close();
+        }
+    }
+
+    if Tally.problem == Problem.amount: ErrorText {
+        text: @tr("Enter a valid amount");
+    }
+    if Tally.problem == Problem.same-wallet: ErrorText {
+        text: @tr("Pick two different wallets");
+    }
+}
+
+// An amount that fills from the right, in the user's currency, with a button
+// to make it negative (a debt, such as a credit card's).
+component MoneyField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+
+    min-height: 48px;
+    border-radius: 10px;
+    background: Theme.field;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        spacing: 2px;
+        Text {
+            text: Tally.currency-prefix;
+            vertical-alignment: center;
+            opacity: input.text == "" ? 0.35 : 1;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            input := TextInput {
+                text <=> root.text;
+                input-type: number;
+                vertical-alignment: center;
+                edited => {
+                    self.text = Tally.retype(self.text);
+                    self.set-selection-offsets(self.text.character-count, self.text.character-count);
+                }
+            }
+
+            if input.text == "": Text {
+                x: 0;
+                text: root.placeholder;
+                opacity: 0.35;
+            }
+        }
+
+        if Tally.currency-suffix != "": Text {
+            text: Tally.currency-suffix;
+            vertical-alignment: center;
+        }
+
+        Rectangle {
+            width: Theme.touch;
+            Text {
+                text: "±";
+                font-size: Type.title;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.text = Tally.negate(root.text);
+                }
+            }
+        }
+    }
+}
+
+// The title of a group of categories, in lists and pickers.
+component GroupTitle inherits Text {
+    font-weight: 600;
+    opacity: 0.7;
+}
+
+// The small title above a group of choices in a form.
+component FieldLabel inherits Text {
+    font-size: Type.footnote;
+    opacity: 0.6;
+}
+
+// Icons to pick from.
+component IconGrid inherits Rectangle {
+    in-out property <int> selected;
+
+    property <length> cell: 52px;
+    property <int> columns: max(1, floor(self.width / self.cell));
+    property <length> step: self.width / self.columns;
+
+    height: ceil(Icons.list.length / self.columns) * self.cell;
+
+    // Bare icons, quiet; the chosen one in the accent color on a soft circle.
+    // The preview above shows it with its color.
+    for icon[i] in Icons.list: Rectangle {
+        x: mod(i, root.columns) * root.step + (root.step - self.width) / 2;
+        y: floor(i / root.columns) * root.cell + (root.cell - self.height) / 2;
+        width: 44px;
+        height: 44px;
+        border-radius: self.width / 2;
+        background: root.selected == i ? Theme.accent.with-alpha(0.15) : transparent;
+        Image {
+            source: icon;
+            colorize: root.selected == i ? Theme.accent : Palette.foreground;
+            opacity: root.selected == i ? 1 : 0.55;
+            width: parent.width * Theme.icon-ratio;
+            height: self.width;
+        }
+
+        TouchArea {
+            clicked => {
+                root.selected = i;
+            }
+        }
+    }
+}
+
+// The wallet colors to pick from; the chosen one has a ring.
+component ColorGrid inherits Rectangle {
+    in-out property <int> selected;
+
+    property <length> cell: 48px;
+    property <int> columns: max(1, floor(self.width / self.cell));
+    property <length> step: self.width / self.columns;
+
+    height: ceil(Theme.palette.length / self.columns) * self.cell;
+
+    for c[i] in Theme.palette: Rectangle {
+        x: mod(i, root.columns) * root.step + (root.step - self.width) / 2;
+        y: floor(i / root.columns) * root.cell + (root.cell - self.height) / 2;
+        width: 42px;
+        height: 42px;
+        border-radius: self.width / 2;
+        border-width: root.selected == i ? 2px : 0;
+        border-color: Palette.foreground;
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            border-radius: self.width / 2;
+            background: c;
+        }
+
+        TouchArea {
+            clicked => {
+                root.selected = i;
+            }
+        }
+    }
+}
+
+// The category types as chips, each with its color; the chosen one is filled.
+component GroupPicker inherits Rectangle {
+    in-out property <int> selected;
+
+    property <int> columns: self.width < 420px ? 2 : 3;
+    property <length> step: self.width / self.columns;
+    property <length> chip-height: 40px;
+    property <length> gap: 8px;
+
+    height: ceil(Groups.labels.length / self.columns) * (self.chip-height + self.gap) - self.gap;
+
+    for label[i] in Groups.labels: Rectangle {
+        x: mod(i, root.columns) * root.step;
+        y: floor(i / root.columns) * (root.chip-height + root.gap);
+        width: root.step - (mod(i, root.columns) == root.columns - 1 ? 0 : root.gap);
+        height: root.chip-height;
+        border-radius: self.height / 2;
+        background: root.selected == i ? Theme.group-color(i) : Theme.field;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 8px;
+            Rectangle {
+                width: 10px;
+                Dot {
+                    tint: root.selected == i ? white : Theme.group-color(i);
+                }
+            }
+
+            Text {
+                text: Groups.name(i);
+                font-size: Type.callout;
+                color: root.selected == i ? white : Palette.foreground;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+        }
+
+        TouchArea {
+            clicked => {
+                root.selected = i;
+            }
+        }
+    }
+}
+
+// The chosen icon and color, big, so the combination can be seen.
+component LookPreview inherits HorizontalLayout {
+    in property <int> icon;
+    in property <color> tint;
+
+    alignment: center;
+    padding-top: 4px;
+    padding-bottom: 4px;
+
+    // A soft round halo of the same color (a drop shadow can come out
+    // square).
+    Rectangle {
+        width: 104px;
+        height: 104px;
+        border-radius: self.width / 2;
+        background: root.tint.with-alpha(0.15);
+        Badge {
+            icon: root.icon;
+            tint: root.tint;
+            size: 84px;
+        }
+    }
+}
+
+component WalletForm inherits VerticalLayout {
+    spacing: 12px;
+
+    LookPreview {
+        icon: Tally.wallet-icon-input;
+        tint: Theme.palette[Tally.wallet-color-input];
+    }
+
+    TextField {
+        max-bytes: Tally.item-max;
+        placeholder: @tr("Wallet name");
+        text <=> Tally.wallet-name-input;
+    }
+
+    // Only when adding: later, the balance changes through movements.
+    if Tally.editing-wallet < 0: MoneyField {
+        placeholder: @tr("Starting balance (optional)");
+        text <=> Tally.initial-input;
+    }
+
+    FieldLabel {
+        text: @tr("Color");
+    }
+
+    ColorGrid {
+        selected <=> Tally.wallet-color-input;
+    }
+
+    FieldLabel {
+        text: @tr("Icon");
+    }
+
+    IconGrid {
+        selected <=> Tally.wallet-icon-input;
+    }
+
+    if Tally.problem == Problem.name: ErrorText {
+        text: @tr("Enter a name");
+    }
+}
+
+component CategoryForm inherits VerticalLayout {
+    spacing: 12px;
+
+    LookPreview {
+        icon: Tally.category-icon-input;
+        tint: Theme.group-color(Tally.group-input);
+    }
+
+    TextField {
+        max-bytes: Tally.item-max;
+        placeholder: @tr("Category name");
+        text <=> Tally.category-name-input;
+    }
+
+    FieldLabel {
+        // It also gives the color.
+        text: @tr("Type");
+    }
+
+    GroupPicker {
+        selected <=> Tally.group-input;
+    }
+
+    FieldLabel {
+        text: @tr("Icon");
+    }
+
+    IconGrid {
+        selected <=> Tally.category-icon-input;
+    }
+
+    if Tally.problem == Problem.name: ErrorText {
+        text: @tr("Enter a name");
+    }
+}
+
+// A category group: its name and color.
+component GroupForm inherits VerticalLayout {
+    spacing: 12px;
+
+    LookPreview {
+        // No icon: the group is its color.
+        icon: -1;
+        tint: Theme.palette[Tally.group-color-input];
+    }
+
+    TextField {
+        max-bytes: Tally.item-max;
+        // Empty: the default name.
+        placeholder: Groups.labels[Tally.editing-group];
+        text <=> Tally.group-name-input;
+    }
+
+    FieldLabel {
+        text: @tr("Color");
+    }
+
+    ColorGrid {
+        selected <=> Tally.group-color-input;
+    }
+}
+
+// Liquid Glass shape: a capsule floating above the content.
+component Glass inherits Rectangle {
+    background: Theme.glass;
+    border-radius: self.height / 2;
+    border-width: 0.5px;
+    border-color: Theme.glass-edge;
+    drop-shadow-blur: 16px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #00000026;
+}
+
+// Round icon button. Glass by default; set `background` for a filled one.
+component RoundButton inherits Glass {
+    in property <image> icon;
+    in property <color> tint: Theme.accent;
+    callback clicked();
+
+    width: Theme.bar;
+    height: self.width;
+
+    Image {
+        source: root.icon;
+        colorize: root.tint;
+        width: root.width * Theme.icon-ratio;
+        height: self.width;
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// One option of the period picker, with a check mark when chosen.
+component PeriodOption inherits Rectangle {
+    in property <string> text;
+    in property <int> kind;
+
+    min-height: Theme.touch;
+
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: root.text;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+
+        Image {
+            source: @image-url("icons/check.svg");
+            colorize: Theme.accent;
+            width: 20px;
+            height: 20px;
+            y: (parent.height - self.height) / 2;
+            opacity: Tally.period-choice == root.kind ? 1 : 0;
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            Tally.period-choice = root.kind;
+        }
+    }
+}
+
+component PeriodForm inherits VerticalLayout {
+    PeriodOption {
+        text: @tr("Day");
+        kind: 0;
+    }
+
+    PeriodOption {
+        text: @tr("Week");
+        kind: 1;
+    }
+
+    PeriodOption {
+        text: @tr("Month");
+        kind: 2;
+    }
+
+    PeriodOption {
+        text: @tr("Year");
+        kind: 3;
+    }
+
+    // "Last [7] days": the number can be changed.
+    Rectangle {
+        min-height: Theme.touch;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: @tr("Last");
+                vertical-alignment: center;
+            }
+
+            TextField {
+                max-bytes: 4;
+                input-type: number;
+                text <=> Tally.days-input;
+                width: 72px;
+                y: (parent.height - self.height) / 2;
+                edited => {
+                    Tally.period-choice = 4;
+                }
+            }
+
+            Text {
+                text: @tr("days");
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Image {
+                source: @image-url("icons/check.svg");
+                colorize: Theme.accent;
+                width: 20px;
+                height: 20px;
+                y: (parent.height - self.height) / 2;
+                opacity: Tally.period-choice == 4 ? 1 : 0;
+            }
+        }
+
+        TouchArea {
+            // Behind the field, so the field still takes the taps on it.
+            z: -1;
+            clicked => {
+                Tally.period-choice = 4;
+            }
+        }
+    }
+
+    PeriodOption {
+        text: @tr("All time");
+        kind: 5;
+    }
+
+    if Tally.problem == Problem.days: ErrorText {
+        text: @tr("Enter from 1 to 3650 days");
+    }
+}
+
+// The currencies, with a check mark on the chosen one.
+component CurrencyForm inherits VerticalLayout {
+    for label[i] in Tally.currencies: Rectangle {
+        min-height: Theme.touch;
+        HorizontalLayout {
+            Text {
+                text: label;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+
+            Image {
+                source: @image-url("icons/check.svg");
+                colorize: Theme.accent;
+                width: 20px;
+                height: 20px;
+                y: (parent.height - self.height) / 2;
+                opacity: Tally.currency-choice == i ? 1 : 0;
+            }
+        }
+
+        TouchArea {
+            clicked => {
+                Tally.currency-choice = i;
+            }
+        }
+    }
+}
+
+// The frame of every sheet: dims what is behind, slides up from the bottom,
+// and scrolls its content when the screen is short. Tapping outside or the X
+// closes it.
+component Sheet inherits Rectangle {
+    in-out property <bool> open;
+    in property <string> title;
+    // Home indicator area, or the keyboard when it is up.
+    in property <length> bottom-space;
+    // Room to leave above the sheet (status bar, Dynamic Island).
+    in property <length> top-space;
+    // Each time it opens, after scrolling back to the top.
+    callback opened();
+
+    changed open => {
+        if self.open {
+            // It keeps its scroll between uses: start at the top every time.
+            flick.viewport-y = 0;
+            self.opened();
+        }
+    }
+
+    Rectangle {
+        background: black;
+        opacity: root.open ? 0.3 : 0;
+        animate opacity { duration: 250ms; }
+    }
+
+    if root.open: TouchArea {
+        clicked => {
+            root.open = false;
+        }
+    }
+
+    // Full width on a phone; a centered card on the unfolded screen.
+    Rectangle {
+        width: min(root.width, 540px);
+        height: min(content.preferred-height, root.height - root.top-space);
+        x: (root.width - self.width) / 2;
+        // Closed: below the bottom edge, far enough to hide the shadow too.
+        y: root.open ? root.height - self.height : root.height + 40px;
+        animate y { duration: 300ms; easing: ease-out; }
+        background: Theme.sheet;
+        border-top-left-radius: 16px;
+        border-top-right-radius: 16px;
+        drop-shadow-blur: 20px;
+        drop-shadow-color: #00000040;
+
+        // Taps on the panel itself must not close it.
+        TouchArea { }
+
+        flick := Flickable {
+            viewport-height: content.preferred-height;
+            content := VerticalLayout {
+                width: parent.width;
+                padding: Theme.margin;
+                padding-top: 6px;
+                padding-bottom: Theme.margin + root.bottom-space;
+                spacing: 12px;
+
+                // Grabber.
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 36px;
+                        height: 5px;
+                        border-radius: 2.5px;
+                        background: Theme.separator;
+                    }
+                }
+
+                HorizontalLayout {
+                    close := RoundButton {
+                        width: 36px;
+                        icon: @image-url("icons/close.svg");
+                        tint: Palette.foreground;
+                        clicked => {
+                            root.open = false;
+                        }
+                    }
+
+                    Text {
+                        text: root.title;
+                        font-size: Type.body;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+
+                    // As wide as the X, so the title stays centered.
+                    Rectangle {
+                        width: close.width;
+                    }
+                }
+
+                @children
+            }
+        }
+    }
+}
+
+// The sheet with the form for the current tab.
+component AddSheet inherits Sheet {
+    // 0: movement, 1: wallet, 2: category, 3: period to show, 4: currency,
+    // 5: category group.
+    in-out property <int> mode;
+    // Opens the picker for the movement form (see `MovementForm.pick`).
+    callback pick(int);
+
+    property <bool> editing: root.mode == 0 ? Tally.editing-movement >= 0
+        : root.mode == 1 ? Tally.editing-wallet >= 0
+        : root.mode == 2 && Tally.editing-category >= 0;
+    // Deleting a movement, or archiving a wallet (not the last one) or a
+    // category ("Other" cannot be).
+    property <bool> can-remove: !root.editing ? false
+        : root.mode == 0 ? true
+        : root.mode == 1 ? Tally.wallets.length > 1
+        : root.mode == 2 && !Tally.categories[Tally.editing-category].locked;
+    // Removing takes two taps.
+    property <bool> confirm-remove;
+
+    title: root.mode == 0 && root.editing ? @tr("Edit movement")
+        : root.mode == 0 ? @tr("New movement")
+        : root.mode == 1 && root.editing ? @tr("Edit wallet")
+        : root.mode == 1 ? @tr("New wallet")
+        : root.mode == 3 ? @tr("Period")
+        : root.mode == 4 ? @tr("Currency")
+        : root.mode == 5 ? @tr("Edit type")
+        : root.editing ? @tr("Edit category")
+        : @tr("New category");
+
+    opened => {
+        self.confirm-remove = false;
+    }
+
+    if root.mode == 0: MovementForm {
+        pick(what) => {
+            root.pick(what);
+        }
+    }
+    if root.mode == 1: WalletForm { }
+    if root.mode == 2: CategoryForm { }
+    if root.mode == 3: PeriodForm { }
+    if root.mode == 4: CurrencyForm { }
+    if root.mode == 5: GroupForm { }
+
+    if Tally.problem == Problem.save: ErrorText {
+        text: @tr("Could not save");
+    }
+
+    // Bottom row: delete or archive on the left (only when editing), save on
+    // the right.
+    HorizontalLayout {
+        spacing: 12px;
+        padding-top: 4px;
+
+        if root.can-remove: RoundButton {
+            width: Theme.touch;
+            icon: root.mode == 0 ? @image-url("icons/trash.svg") : @image-url("icons/archive.svg");
+            // First tap arms it (darker, with a note beside), the second
+            // one acts.
+            background: root.confirm-remove ? Theme.remove-armed : Theme.remove;
+            tint: white;
+            clicked => {
+                if !root.confirm-remove {
+                    root.confirm-remove = true;
+                    return;
+                }
+                if root.mode == 0 {
+                    Tally.delete-movement();
+                } else if root.mode == 1 {
+                    Tally.archive-wallet();
+                } else {
+                    Tally.archive-category();
+                }
+                if Tally.problem == Problem.none {
+                    root.open = false;
+                }
+            }
+        }
+
+        Text {
+            text: !root.confirm-remove ? ""
+                : root.mode == 0 ? @tr("Tap again to delete")
+                : @tr("Tap again to archive");
+            color: Theme.remove;
+            font-size: Type.footnote;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+        }
+
+        RoundButton {
+            width: Theme.touch;
+            icon: @image-url("icons/check.svg");
+            background: Theme.save;
+            tint: white;
+            clicked => {
+                if root.mode == 0 {
+                    Tally.add-movement();
+                } else if root.mode == 1 {
+                    Tally.save-wallet();
+                } else if root.mode == 2 {
+                    Tally.save-category();
+                } else if root.mode == 3 {
+                    Tally.set-period();
+                } else if root.mode == 4 {
+                    Tally.set-currency();
+                } else {
+                    Tally.save-group();
+                }
+                if Tally.problem == Problem.none {
+                    root.open = false;
+                }
+            }
+        }
+    }
+}
+
+// On top of the movement form: picks its category or a wallet.
+component PickSheet inherits Sheet {
+    // 0: category, 1: wallet it comes from, 2: wallet it goes to.
+    in-out property <int> mode;
+
+    property <[ChoiceSection]> sections: Tally.kind == MoveKind.income ? Tally.income-sections : Tally.expense-sections;
+
+    title: root.mode == 0 ? @tr("Categories") : @tr("Wallets");
+
+    // Categories: a grid per group.
+    if root.mode == 0: VerticalLayout {
+        spacing: 8px;
+        for section in root.sections: VerticalLayout {
+            spacing: 4px;
+            padding-top: 8px;
+            GroupTitle {
+                text: Groups.name(section.group);
+            }
+
+            Divider { }
+
+            grid := Rectangle {
+                property <length> cell-height: 96px;
+                property <int> columns: max(1, floor(self.width / 84px));
+                property <length> step: self.width / self.columns;
+                height: ceil(section.items.length / self.columns) * self.cell-height;
+                for item[i] in section.items: Rectangle {
+                    x: mod(i, grid.columns) * grid.step;
+                    y: floor(i / grid.columns) * grid.cell-height;
+                    width: grid.step;
+                    height: grid.cell-height;
+                    VerticalLayout {
+                        padding-top: 8px;
+                        spacing: 6px;
+                        alignment: start;
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 60px;
+                                height: 60px;
+                                border-radius: self.width / 2;
+                                border-width: item.row == Tally.category-index ? 2px : 0;
+                                border-color: Palette.foreground;
+                                Badge {
+                                    icon: item.icon;
+                                    tint: Theme.group-color(item.group);
+                                    size: 52px;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: item.name;
+                            font-size: Type.footnote;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            Tally.category-index = item.row;
+                            root.open = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Wallets: a list.
+    if root.mode != 0: VerticalLayout {
+        for wallet[i] in Tally.wallets: Rectangle {
+            min-height: 64px;
+            HorizontalLayout {
+                spacing: 14px;
+                Badge {
+                    y: (parent.height - self.height) / 2;
+                    icon: wallet.icon;
+                    tint: Theme.palette[wallet.color];
+                    size: 44px;
+                }
+
+                Text {
+                    text: wallet.name;
+                    font-size: Type.body;
+                    font-weight: i == (root.mode == 1 ? Tally.from-index : Tally.to-index) ? 600 : 400;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+
+                Image {
+                    source: @image-url("icons/check.svg");
+                    colorize: Theme.accent;
+                    width: 20px;
+                    height: 20px;
+                    y: (parent.height - self.height) / 2;
+                    opacity: i == (root.mode == 1 ? Tally.from-index : Tally.to-index) ? 1 : 0;
+                }
+            }
+
+            TouchArea {
+                clicked => {
+                    if root.mode == 1 {
+                        Tally.from-index = i;
+                    } else {
+                        Tally.to-index = i;
+                    }
+                    root.open = false;
+                }
+            }
+        }
+    }
+}
+
+// Tapping a movement opens it for editing.
+component MovementsList inherits ListView {
+    callback edit(int);
+
+    for entry in Tally.entries: VerticalLayout {
+        padding-left: Theme.margin;
+        padding-right: Theme.margin;
+        // The day's title and total, separating it from the day before.
+        if entry.first: HorizontalLayout {
+            padding-top: 16px;
+            padding-bottom: 2px;
+            spacing: 8px;
+            Text {
+                text: Dates.title(entry.date);
+                font-size: Type.callout;
+                font-weight: 600;
+                vertical-alignment: bottom;
+            }
+
+            // Dot leader from the title to the total: as many dots as fit,
+            // centered so the gap is the same at both ends.
+            Rectangle {
+                horizontal-stretch: 1;
+                property <length> step: 8px;
+                property <int> count: floor((self.width - 2px) / self.step) + 1;
+                property <length> start: (self.width - (self.count - 1) * self.step - 2px) / 2;
+                for i in self.count: Rectangle {
+                    x: parent.start + i * parent.step;
+                    // Sits on the text's baseline.
+                    y: parent.height - 6px;
+                    width: 2px;
+                    height: 2px;
+                    border-radius: 1px;
+                    background: Palette.foreground.with-alpha(0.3);
+                }
+            }
+
+            Text {
+                text: entry.day-total;
+                font-size: Type.callout;
+                color: entry.day-gain ? Theme.green : Palette.foreground;
+                opacity: entry.day-gain ? 1 : 0.6;
+                vertical-alignment: bottom;
+            }
+        }
+
+        // The TouchArea goes outside the layout, so it covers the whole row
+        // instead of taking a slot in it.
+        Rectangle {
+            HorizontalLayout {
+                min-height: Theme.touch;
+                // No separators: a little more air between rows instead.
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 12px;
+                Badge {
+                    y: (parent.height - self.height) / 2;
+                    icon: entry.icon;
+                    tint: Theme.badge-color(entry.group, entry.wallet-color);
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Text {
+                        text: entry.title != "" ? entry.title
+                            : entry.kind == MoveKind.expense ? @tr("Expense")
+                            : entry.kind == MoveKind.income ? @tr("Income")
+                            : @tr("Transfer");
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: entry.detail;
+                        font-size: Type.callout;
+                        opacity: 0.6;
+                        overflow: elide;
+                    }
+                }
+
+                Text {
+                    // Only income stands out: "+" and green. Expenses and
+                    // transfers read as plain amounts.
+                    text: entry.amount;
+                    color: entry.kind == MoveKind.income ? Theme.green : Palette.foreground;
+                    vertical-alignment: center;
+                }
+            }
+
+            TouchArea {
+                clicked => {
+                    root.edit(entry.index);
+                }
+            }
+        }
+    }
+}
+
+// Tapping a wallet opens it for editing.
+component WalletsList inherits ListView {
+    callback edit(int);
+
+    // Each wallet on its own card: its name small, the balance big, and its
+    // badge on the right.
+    for wallet[i] in Tally.wallets: VerticalLayout {
+        padding-left: Theme.margin;
+        padding-right: Theme.margin;
+        padding-bottom: 12px;
+        Rectangle {
+            background: Theme.field;
+            border-radius: 18px;
+
+            HorizontalLayout {
+                padding: 20px;
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 4px;
+                    Text {
+                        text: wallet.name;
+                        font-size: Type.callout;
+                        opacity: 0.6;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: wallet.balance;
+                        font-size: Type.title1;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                }
+
+                // A cell as tall as the card, so the badge sits in its middle.
+                Rectangle {
+                    width: 48px;
+                    Badge {
+                        icon: wallet.icon;
+                        tint: Theme.palette[wallet.color];
+                        size: 48px;
+                    }
+                }
+            }
+
+            TouchArea {
+                clicked => {
+                    root.edit(i);
+                }
+            }
+        }
+    }
+}
+
+// Categories by group; tapping one opens it for editing.
+component CategoriesList inherits ListView {
+    callback edit(int);
+
+    for category[i] in Tally.categories: VerticalLayout {
+        padding-left: Theme.margin;
+        padding-right: Theme.margin;
+        // Without separators, the group titles carry the structure.
+        if category.first: GroupTitle {
+            text: Groups.name(category.group);
+            height: 44px;
+            vertical-alignment: bottom;
+        }
+
+        Rectangle {
+            HorizontalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 12px;
+                Badge {
+                    y: (parent.height - self.height) / 2;
+                    icon: category.icon;
+                    tint: Theme.group-color(category.group);
+                }
+
+                Text {
+                    text: category.name;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                // A cell as tall as the row, so the chevron sits in its middle.
+                Rectangle {
+                    width: 14px;
+                    Chevron { }
+                }
+            }
+
+            TouchArea {
+                clicked => {
+                    root.edit(i);
+                }
+            }
+        }
+    }
+}
+
+// One tab: its icon, and its name while any tab is held.
+component TabItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> selected;
+    // Names showing.
+    in property <bool> peek;
+    callback clicked();
+    // Held long enough to show the names.
+    callback held();
+    callback released();
+
+    border-radius: min(self.width, self.height) / 2;
+    background: root.selected ? Theme.fill : transparent;
+    animate background { duration: 150ms; }
+
+    // Centered; with the names showing, icon and name are centered together.
+    icon := Image {
+        source: root.icon;
+        colorize: root.selected ? Theme.accent : Palette.foreground;
+        width: 24px;
+        height: 24px;
+        y: root.peek ? (parent.height - self.height - 2px - label.height) / 2 : (parent.height - self.height) / 2;
+        animate y { duration: 150ms; easing: ease-out; }
+    }
+
+    label := Text {
+        text: root.label;
+        font-size: Type.caption;
+        font-weight: 600;
+        color: icon.colorize;
+        y: icon.y + icon.height + 2px;
+        width: parent.width - 4px;
+        horizontal-alignment: center;
+        overflow: elide;
+        opacity: root.peek ? 1 : 0;
+        animate opacity { duration: 150ms; }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+        changed pressed => {
+            if !self.pressed {
+                root.released();
+            }
+        }
+    }
+
+    // Long press.
+    Timer {
+        interval: 400ms;
+        running: touch.pressed && !root.peek;
+        triggered => {
+            root.held();
+        }
+    }
+}
+
+// iOS 26 tab bar: icons only, the selected tab on a lighter pill. Holding any
+// tab shows every name below its icon. `vertical`: a rail down the side, as
+// iOS 27.1 lays out bars on iPhone Duo.
+component TabBar inherits Glass {
+    in property <bool> vertical;
+    in-out property <int> tab;
+    callback tab-changed();
+
+    property <bool> peek;
+    property <[{icon: image, label: string}]> items: [
+        { icon: @image-url("icons/movements.svg"), label: @tr("Movements") },
+        { icon: @image-url("icons/wallets.svg"), label: @tr("Wallets") },
+        { icon: @image-url("icons/settings.svg"), label: @tr("Settings") },
+    ];
+
+    border-radius: min(self.width, self.height) / 2;
+    // Its contents are conditional, so their size does not reach the layout
+    // it is in: set here.
+    height: root.vertical ? root.items.length * (Theme.bar - 8px) + 8px : Theme.bar;
+
+    if !root.vertical: HorizontalLayout {
+        height: Theme.bar;
+        padding: 4px;
+        for item[i] in root.items: TabItem {
+            icon: item.icon;
+            label: item.label;
+            selected: root.tab == i;
+            peek: root.peek;
+            clicked => {
+                root.tab = i;
+                root.tab-changed();
+            }
+            held => {
+                root.peek = true;
+            }
+            released => {
+                root.peek = false;
+            }
+        }
+    }
+
+    if root.vertical: VerticalLayout {
+        width: Theme.bar;
+        padding: 4px;
+        for item[i] in root.items: TabItem {
+            height: Theme.bar - 8px;
+            icon: item.icon;
+            label: item.label;
+            selected: root.tab == i;
+            peek: root.peek;
+            clicked => {
+                root.tab = i;
+                root.tab-changed();
+            }
+            held => {
+                root.peek = true;
+            }
+            released => {
+                root.peek = false;
+            }
+        }
+    }
+}
+
+// Title of a column or section, with an optional small + button.
+component SectionTitle inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> plus;
+    // The settings button, on wide screens only.
+    in property <bool> gear;
+    in property <bool> gear-active;
+    callback add();
+    callback gear-clicked();
+
+    padding-left: Theme.margin;
+    padding-right: Theme.margin;
+    padding-bottom: 8px;
+    min-height: 36px;
+    spacing: 8px;
+
+    Text {
+        text: root.text;
+        font-size: Type.title;
+        font-weight: 700;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+    }
+
+    if root.gear: RoundButton {
+        icon: @image-url("icons/settings.svg");
+        tint: root.gear-active ? Theme.accent : Palette.foreground;
+        width: 36px;
+        clicked => {
+            root.gear-clicked();
+        }
+    }
+
+    if root.plus: RoundButton {
+        icon: @image-url("icons/plus.svg");
+        width: 36px;
+        clicked => {
+            root.add();
+        }
+    }
+}
+
+// "‹  November 2026  ›" in a pill: the period the movements list shows.
+// The arrows move to the period before or after; the title opens the picker.
+component PeriodBar inherits HorizontalLayout {
+    callback pick();
+
+    property <bool> arrows: Tally.period-kind != 5;
+
+    padding-left: Theme.margin;
+    padding-right: Theme.margin;
+    padding-bottom: 8px;
+
+    Glass {
+        height: Theme.touch;
+
+        HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 4px;
+
+            Rectangle {
+                width: Theme.touch;
+                Image {
+                    source: @image-url("icons/chevron-left.svg");
+                    colorize: Palette.foreground;
+                    width: 20px;
+                    height: 20px;
+                    opacity: root.arrows ? 1 : 0.25;
+                }
+
+                TouchArea {
+                    enabled: root.arrows;
+                    clicked => {
+                        Tally.shift-period(-1);
+                    }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                Text {
+                    text: Dates.period-title(Tally.period-kind, Tally.period-start, Tally.period-end, Tally.period-days, Tally.period-current);
+                    font-size: Type.body;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.pick();
+                    }
+                }
+            }
+
+            Rectangle {
+                width: Theme.touch;
+                Image {
+                    source: @image-url("icons/chevron-right.svg");
+                    colorize: Palette.foreground;
+                    width: 20px;
+                    height: 20px;
+                    opacity: root.arrows ? 1 : 0.25;
+                }
+
+                TouchArea {
+                    enabled: root.arrows;
+                    clicked => {
+                        Tally.shift-period(1);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A rounded box of rows, set apart from the rest of the page.
+component Card inherits Rectangle {
+    background: Theme.field;
+    border-radius: 12px;
+    clip: true;
+
+    VerticalLayout {
+        @children
+    }
+}
+
+// A row of a card: badge, label, value and chevron. Tapping it opens what it
+// names.
+component CardRow inherits Rectangle {
+    in property <color> tint;
+    in property <string> label;
+    in property <string> value;
+    callback clicked();
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 12px;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 10px;
+        // A cell as tall as the row, so the dot sits in its middle.
+        Rectangle {
+            width: 10px;
+            Dot {
+                tint: root.tint;
+            }
+        }
+
+        Text {
+            text: root.label;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.value;
+            opacity: 0.6;
+            vertical-alignment: center;
+        }
+
+        // A cell as tall as the row, so the chevron sits in its middle.
+        Rectangle {
+            width: 14px;
+            Chevron { }
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Between the rows of a card: inset to start with the text.
+component CardDivider inherits HorizontalLayout {
+    padding-left: 34px;
+    Divider { }
+}
+
+// "‹ Settings": back to the page before.
+component BackButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+
+    height: Theme.touch;
+
+    HorizontalLayout {
+        padding-left: Theme.margin - 4px;
+        spacing: 2px;
+        alignment: start;
+        Rectangle {
+            width: 22px;
+            Image {
+                source: @image-url("icons/chevron-left.svg");
+                colorize: Theme.accent;
+                width: 20px;
+                height: 20px;
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: Theme.accent;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// The category groups: name and color; tapping one opens it for editing.
+component GroupsList inherits ListView {
+    callback edit(int);
+
+    for label[i] in Groups.labels: VerticalLayout {
+        padding-left: Theme.margin;
+        padding-right: Theme.margin;
+        Rectangle {
+            HorizontalLayout {
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 12px;
+                Text {
+                    text: Groups.name(i);
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                // Its color, on the right: as large as fits with room around.
+                Rectangle {
+                    width: 28px;
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: self.width / 2;
+                        background: Theme.group-color(i);
+                    }
+                }
+
+                // A cell as tall as the row, so the chevron sits in its middle.
+                Rectangle {
+                    width: 14px;
+                    Chevron { }
+                }
+            }
+
+            TouchArea {
+                clicked => {
+                    root.edit(i);
+                }
+            }
+        }
+    }
+}
+
+// The total of every wallet, big, on its own card above the wallets. Lower
+// when there is little height.
+component NetWorthCard inherits VerticalLayout {
+    in property <bool> short;
+
+    padding-left: Theme.margin;
+    padding-right: Theme.margin;
+    padding-bottom: 16px;
+
+    Rectangle {
+        height: root.short ? 88px : 140px;
+        border-radius: 18px;
+        background: Theme.field;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: Tally.balance;
+                font-size: root.short ? Type.title1 : Type.large-title;
+                font-weight: 700;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                text: @tr("Total net worth");
+                font-size: Type.callout;
+                opacity: 0.6;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
+component MovementsPage inherits VerticalLayout {
+    callback edit(int);
+    callback pick-period();
+
+    PeriodBar {
+        pick => {
+            root.pick-period();
+        }
+    }
+
+    if Tally.entries.length == 0: Text {
+        text: @tr("No movements in this period");
+        opacity: 0.6;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        vertical-stretch: 1;
+    }
+    if Tally.entries.length > 0: MovementsList {
+        edit(i) => {
+            root.edit(i);
+        }
+    }
+}
+
+component WalletsPage inherits VerticalLayout {
+    in property <bool> short;
+    callback edit(int);
+
+    NetWorthCard {
+        short: root.short;
+    }
+
+    WalletsList {
+        edit(i) => {
+            root.edit(i);
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Tally";
+    preferred-width: 390px;
+    preferred-height: 844px;
+    min-width: 320px;
+    min-height: 320px;
+    background: Palette.background;
+    default-font-size: Type.body;
+
+    // Created on first launch. "Other" goes first: index 0 is where movements
+    // from before categories existed end up. Icons are positions in
+    // `Icons.list`.
+    out property <string> default-wallet-name: @tr("Cash");
+    // Cash and green.
+    out property <int> default-wallet-icon: 4;
+    out property <int> default-wallet-color: 4;
+    out property <[DefaultCategory]> default-categories: [
+        { name: @tr("Other"), group: 0, icon: 0 },
+        { name: @tr("Rent"), group: 1, icon: 5 },
+        { name: @tr("Maintenance"), group: 1, icon: 31 },
+        { name: @tr("Groceries"), group: 2, icon: 9 },
+        { name: @tr("Restaurants"), group: 2, icon: 10 },
+        { name: @tr("Coffee"), group: 2, icon: 11 },
+        { name: @tr("Uber"), group: 3, icon: 12 },
+        { name: @tr("Metro"), group: 3, icon: 13 },
+        { name: @tr("Fuel"), group: 3, icon: 27 },
+        { name: @tr("Parking"), group: 3, icon: 14 },
+        { name: @tr("Cinema"), group: 4, icon: 15 },
+        { name: @tr("Bowling"), group: 4, icon: 16 },
+        { name: @tr("Billiards"), group: 4, icon: 17 },
+        { name: @tr("Concerts"), group: 4, icon: 18 },
+        { name: @tr("Streaming"), group: 4, icon: 19 },
+        { name: @tr("Pharmacy"), group: 5, icon: 20 },
+        { name: @tr("Doctor"), group: 5, icon: 21 },
+        { name: @tr("Gym"), group: 5, icon: 22 },
+        { name: @tr("Clothing"), group: 6, icon: 23 },
+        { name: @tr("Electronics"), group: 6, icon: 24 },
+        { name: @tr("Electricity"), group: 7, icon: 25 },
+        { name: @tr("Water"), group: 7, icon: 26 },
+        { name: @tr("Gas"), group: 7, icon: 27 },
+        { name: @tr("Internet"), group: 7, icon: 28 },
+        { name: @tr("Phone"), group: 7, icon: 24 },
+        { name: @tr("Salary"), group: 10, icon: 29 },
+        { name: @tr("Interest"), group: 10, icon: 30 },
+        { name: @tr("Savings"), group: 11, icon: 8 },
+        { name: @tr("Investments"), group: 11, icon: 7 },
+    ];
+    // The first color of each category group, as positions in `Theme.palette`.
+    out property <[int]> default-group-colors: [10, 11, 6, 2, 9, 1, 8, 3, 5, 12, 13, 4];
+    // Name of the movement that holds a new wallet's starting balance.
+    out property <string> starting-balance-name: @tr("Starting balance");
+
+    // Folded in portrait: one page at a time with a tab bar. Folded in
+    // landscape and unfolded (both orientations): both lists side by side,
+    // and settings behind a button in the header.
+    property <bool> wide;
+    // Folded in landscape there is little height, so the header shrinks.
+    property <bool> short;
+    // Set after each resize rather than bound: the layout depends on them, and
+    // the window size depends on the layout.
+    init => {
+        self.wide = self.width >= 600px;
+        self.short = self.height < 500px;
+    }
+    changed width => {
+        self.wide = self.width >= 600px;
+    }
+    changed height => {
+        self.short = self.height < 500px;
+    }
+    property <bool> keyboard: root.virtual-keyboard-size.height > 0;
+    // Safe area: what the notch, Dynamic Island, camera hole and home
+    // indicator cover. The system's, unless set (examples/screens.rs does, to
+    // simulate an iPhone).
+    in-out property <length> inset-top: self.safe-area-insets.top;
+    in-out property <length> inset-left: self.safe-area-insets.left;
+    in-out property <length> inset-right: self.safe-area-insets.right;
+    in-out property <length> inset-bottom: self.safe-area-insets.bottom;
+    // 0: movements, 1: wallets, 2: settings.
+    in-out property <int> tab;
+    // Within settings. 0: the cards, 1: categories, 2: category groups.
+    in-out property <int> settings-page;
+    // The tabs go in a rail on the right when the system puts its bars on
+    // that side, as iOS 27.1 does on iPhone Duo: Slint cannot ask iOS which
+    // side, but the Dynamic Island standing on the right edge makes the
+    // right safe area larger than the left. In landscape, both sides match.
+    property <bool> rail: !root.wide && root.inset-right > root.inset-left + 8px;
+    // In settings, only the categories page adds something.
+    property <bool> can-add: root.tab != 2 || root.settings-page == 1;
+
+    HorizontalLayout {
+        padding-top: root.inset-top + 12px;
+        padding-left: root.inset-left;
+        padding-right: root.inset-right;
+        padding-bottom: max(root.inset-bottom, 8px);
+
+        VerticalLayout {
+            if root.wide && root.tab != 2: HorizontalLayout {
+                VerticalLayout {
+                    horizontal-stretch: 3;
+                    SectionTitle {
+                        text: @tr("Movements");
+                        plus: true;
+                        add => {
+                            root.new-movement();
+                        }
+                    }
+
+                    MovementsPage {
+                        edit(i) => {
+                            root.edit-movement(i);
+                        }
+                        pick-period => {
+                            root.pick-period();
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 2;
+                    SectionTitle {
+                        text: @tr("Wallets");
+                        plus: true;
+                        // Unfolded or in landscape: settings are behind this button.
+                        gear: true;
+                        add => {
+                            root.new-wallet();
+                        }
+                        gear-clicked => {
+                            root.tab = 2;
+                        }
+                    }
+
+                    WalletsPage {
+                        short: root.short;
+                        edit(i) => {
+                            root.edit-wallet(i);
+                        }
+                    }
+                }
+            }
+
+            if !root.wide && root.tab == 0: MovementsPage {
+                edit(i) => {
+                    root.edit-movement(i);
+                }
+                pick-period => {
+                    root.pick-period();
+                }
+            }
+            if !root.wide && root.tab == 1: WalletsPage {
+                short: root.short;
+                edit(i) => {
+                    root.edit-wallet(i);
+                }
+            }
+            // Settings: cards for preferences and for the catalogs.
+            if root.tab == 2 && root.settings-page == 0: VerticalLayout {
+                SectionTitle {
+                    text: @tr("Settings");
+                    gear: root.wide;
+                    gear-active: true;
+                    gear-clicked => {
+                        root.tab = 0;
+                    }
+                }
+
+                VerticalLayout {
+                    padding-left: Theme.margin;
+                    padding-right: Theme.margin;
+                    spacing: 8px;
+                    // Everything at the top; the empty space stays below.
+                    alignment: start;
+                    vertical-stretch: 1;
+
+                    FieldLabel {
+                        text: @tr("General");
+                    }
+
+                    Card {
+                        CardRow {
+                            tint: Theme.palette[4];
+                            label: @tr("Currency");
+                            value: Tally.currencies[Tally.currency-index];
+                            clicked => {
+                                Tally.currency-choice = Tally.currency-index;
+                                root.open-sheet(4);
+                            }
+                        }
+                    }
+
+                    // Room between the kinds of settings.
+                    Rectangle {
+                        height: 16px;
+                    }
+
+                    FieldLabel {
+                        text: @tr("Catalogs");
+                    }
+
+                    Card {
+                        CardRow {
+                            tint: Theme.palette[6];
+                            label: @tr("Categories");
+                            value: Tally.categories.length;
+                            clicked => {
+                                root.settings-page = 1;
+                            }
+                        }
+
+                        CardDivider { }
+
+                        CardRow {
+                            tint: Theme.palette[9];
+                            label: @tr("Types");
+                            value: Groups.labels.length;
+                            clicked => {
+                                root.settings-page = 2;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.tab == 2 && root.settings-page == 1: VerticalLayout {
+                BackButton {
+                    text: @tr("Settings");
+                    clicked => {
+                        root.settings-page = 0;
+                    }
+                }
+
+                SectionTitle {
+                    text: @tr("Categories");
+                    // On a phone the + is in the tab bar.
+                    plus: root.wide;
+                    add => {
+                        root.new-category();
+                    }
+                }
+
+                CategoriesList {
+                    edit(i) => {
+                        Tally.editing-category = i;
+                        Tally.category-name-input = Tally.categories[i].name;
+                        Tally.group-input = Tally.categories[i].group;
+                        Tally.category-icon-input = Tally.categories[i].icon;
+                        root.open-sheet(2);
+                    }
+                }
+            }
+
+            if root.tab == 2 && root.settings-page == 2: VerticalLayout {
+                BackButton {
+                    text: @tr("Settings");
+                    clicked => {
+                        root.settings-page = 0;
+                    }
+                }
+
+                SectionTitle {
+                    text: @tr("Types");
+                }
+
+                GroupsList {
+                    edit(i) => {
+                        root.edit-group(i);
+                    }
+                }
+            }
+
+            // Floating bar at the bottom: the tabs and the + for the current one.
+            if !root.wide && !root.rail: HorizontalLayout {
+                padding-left: Theme.margin;
+                padding-right: Theme.margin;
+                padding-top: 8px;
+                spacing: 12px;
+
+                TabBar {
+                    horizontal-stretch: 1;
+                    tab <=> root.tab;
+                    tab-changed => {
+                        Tally.problem = Problem.none;
+                    }
+                }
+
+                // Where there is nothing to add it keeps its place, so the tab
+                // bar does not jump.
+                RoundButton {
+                    icon: @image-url("icons/plus.svg");
+                    opacity: root.can-add ? 1 : 0;
+                    clicked => {
+                        root.add-current();
+                    }
+                }
+            }
+        }
+
+        // The rail on the right: the tabs at the top, then the + (Apple's
+        // order for vertical bars: navigation first, then the main action).
+        if root.rail: VerticalLayout {
+            padding-right: 4px;
+            spacing: 12px;
+            alignment: start;
+
+            TabBar {
+                vertical: true;
+                width: Theme.bar;
+                tab <=> root.tab;
+                tab-changed => {
+                    Tally.problem = Problem.none;
+                }
+            }
+
+            RoundButton {
+                icon: @image-url("icons/plus.svg");
+                opacity: root.can-add ? 1 : 0;
+                clicked => {
+                    root.add-current();
+                }
+            }
+        }
+    }
+
+    // The + of the current tab.
+    function add-current() {
+        if !root.can-add {
+            return;
+        }
+        if root.tab == 0 {
+            root.new-movement();
+        } else if root.tab == 1 {
+            root.new-wallet();
+        } else {
+            root.new-category();
+        }
+    }
+
+    public function new-movement() {
+        // Unsaved text from a new movement stays as a draft; the fields of
+        // an edited one do not.
+        if Tally.editing-movement >= 0 {
+            Tally.editing-movement = -1;
+            Tally.amount-input = "";
+            Tally.name-input = "";
+        }
+        // A new movement starts today, unless it is a draft.
+        if Tally.amount-input == "" && Tally.name-input == "" {
+            Tally.date-input = Tally.today;
+        }
+        root.open-sheet(0);
+    }
+
+    function edit-movement(index: int) {
+        Tally.edit-movement(index);
+        root.open-sheet(0);
+    }
+
+    public function new-wallet() {
+        Tally.editing-wallet = -1;
+        Tally.wallet-name-input = "";
+        Tally.initial-input = "";
+        Tally.wallet-icon-input = 1;
+        Tally.wallet-color-input = 0;
+        root.open-sheet(1);
+    }
+
+    function edit-wallet(row: int) {
+        Tally.editing-wallet = row;
+        Tally.wallet-name-input = Tally.wallets[row].name;
+        Tally.wallet-icon-input = Tally.wallets[row].icon;
+        Tally.wallet-color-input = Tally.wallets[row].color;
+        root.open-sheet(1);
+    }
+
+    public function pick-period() {
+        Tally.period-choice = Tally.period-kind;
+        Tally.days-input = Tally.period-days;
+        root.open-sheet(3);
+    }
+
+    public function edit-group(group: int) {
+        Tally.editing-group = group;
+        Tally.group-name-input = Tally.group-names[group];
+        Tally.group-color-input = Tally.group-colors[group];
+        root.open-sheet(5);
+    }
+
+    public function new-category() {
+        Tally.editing-category = -1;
+        Tally.category-name-input = "";
+        Tally.group-input = 0;
+        Tally.category-icon-input = 0;
+        root.open-sheet(2);
+    }
+
+    // Opens the picker over the movement form (see `MovementForm.pick`).
+    public function pick(what: int) {
+        picker.mode = what;
+        picker.open = true;
+    }
+
+    public function close-sheet() {
+        picker.open = false;
+        sheet.open = false;
+    }
+
+    // 0: movement form, 1: wallet form, 2: category form, 3: period,
+    // 4: currency, 5: category group.
+    public function open-sheet(mode: int) {
+        Tally.problem = Problem.none;
+        sheet.mode = mode;
+        sheet.open = true;
+    }
+
+    // Last, so they cover everything; the picker goes over the form.
+    sheet := AddSheet {
+        width: root.width;
+        height: root.height;
+        bottom-space: root.keyboard ? root.virtual-keyboard-size.height : root.inset-bottom;
+        top-space: root.inset-top + 8px;
+        pick(what) => {
+            root.pick(what);
+        }
+    }
+
+    picker := PickSheet {
+        width: root.width;
+        height: root.height;
+        bottom-space: root.inset-bottom;
+        // A little lower than the form, so the form shows behind it.
+        top-space: root.inset-top + 24px;
+    }
+}

@@ -1,0 +1,581 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "Groups"
+msgid "Other"
+msgstr "Otro"
+
+msgctxt "Groups"
+msgid "Housing"
+msgstr "Vivienda"
+
+msgctxt "Groups"
+msgid "Food"
+msgstr "Comida"
+
+msgctxt "Groups"
+msgid "Transportation"
+msgstr "Transporte"
+
+msgctxt "Groups"
+msgid "Entertainment"
+msgstr "Entretenimiento"
+
+msgctxt "Groups"
+msgid "Health"
+msgstr "Salud"
+
+msgctxt "Groups"
+msgid "Shopping"
+msgstr "Compras"
+
+msgctxt "Groups"
+msgid "Services"
+msgstr "Servicios"
+
+msgctxt "Groups"
+msgid "Education"
+msgstr "Educación"
+
+msgctxt "Groups"
+msgid "Travel"
+msgstr "Viajes"
+
+msgctxt "Groups"
+msgid "Income"
+msgstr "Ingreso"
+
+msgctxt "Groups"
+msgid "Savings"
+msgstr "Ahorro"
+
+msgctxt "MovementForm"
+msgid "Expense"
+msgstr "Gasto"
+
+msgctxt "MovementForm"
+msgid "Income"
+msgstr "Ingreso"
+
+msgctxt "MovementForm"
+msgid "Transfer"
+msgstr "Transferencia"
+
+
+
+msgctxt "MovementForm"
+msgid "Enter a valid amount"
+msgstr "Escribe un monto válido"
+
+msgctxt "MovementForm"
+msgid "Pick two different wallets"
+msgstr "Elige dos carteras distintas"
+
+msgctxt "WalletForm"
+msgid "Wallet name"
+msgstr "Nombre de la cartera"
+
+msgctxt "WalletForm"
+msgid "Starting balance (optional)"
+msgstr "Saldo inicial (opcional)"
+
+msgctxt "WalletForm"
+msgid "Enter a name"
+msgstr "Escribe un nombre"
+
+
+msgctxt "CategoryForm"
+msgid "Category name"
+msgstr "Nombre de la categoría"
+
+msgctxt "CategoryForm"
+msgid "Type"
+msgstr "Tipo"
+
+msgctxt "CategoryForm"
+msgid "Enter a name"
+msgstr "Escribe un nombre"
+
+msgctxt "AddSheet"
+msgid "New movement"
+msgstr "Nuevo movimiento"
+
+msgctxt "AddSheet"
+msgid "New wallet"
+msgstr "Nueva cartera"
+
+msgctxt "AddSheet"
+msgid "Edit category"
+msgstr "Editar categoría"
+
+msgctxt "AddSheet"
+msgid "New category"
+msgstr "Nueva categoría"
+
+msgctxt "AddSheet"
+msgid "Could not save"
+msgstr "No se pudo guardar"
+
+msgctxt "AddSheet"
+msgid "Edit movement"
+msgstr "Editar movimiento"
+
+msgctxt "AddSheet"
+msgid "Tap again to delete"
+msgstr "Toca de nuevo para eliminar"
+
+msgctxt "AddSheet"
+msgid "Tap again to archive"
+msgstr "Toca de nuevo para archivar"
+
+msgctxt "MovementsList"
+msgid "Expense"
+msgstr "Gasto"
+
+msgctxt "MovementsList"
+msgid "Income"
+msgstr "Ingreso"
+
+msgctxt "MovementsList"
+msgid "Transfer"
+msgstr "Transferencia"
+
+
+msgctxt "TabBar"
+msgid "Movements"
+msgstr "Movimientos"
+
+msgctxt "TabBar"
+msgid "Wallets"
+msgstr "Carteras"
+
+msgctxt "TabBar"
+msgid "Settings"
+msgstr "Ajustes"
+
+msgctxt "AppWindow"
+msgid "Cash"
+msgstr "Efectivo"
+
+msgctxt "AppWindow"
+msgid "Other"
+msgstr "Otro"
+
+msgctxt "AppWindow"
+msgid "Rent"
+msgstr "Renta"
+
+msgctxt "AppWindow"
+msgid "Maintenance"
+msgstr "Mantenimiento"
+
+msgctxt "AppWindow"
+msgid "Groceries"
+msgstr "Supermercado"
+
+msgctxt "AppWindow"
+msgid "Restaurants"
+msgstr "Restaurantes"
+
+msgctxt "AppWindow"
+msgid "Coffee"
+msgstr "Café"
+
+msgctxt "AppWindow"
+msgid "Uber"
+msgstr "Uber"
+
+msgctxt "AppWindow"
+msgid "Metro"
+msgstr "Metro"
+
+msgctxt "AppWindow"
+msgid "Fuel"
+msgstr "Gasolina"
+
+msgctxt "AppWindow"
+msgid "Parking"
+msgstr "Estacionamiento"
+
+msgctxt "AppWindow"
+msgid "Cinema"
+msgstr "Cine"
+
+msgctxt "AppWindow"
+msgid "Bowling"
+msgstr "Bolos"
+
+msgctxt "AppWindow"
+msgid "Billiards"
+msgstr "Billar"
+
+msgctxt "AppWindow"
+msgid "Concerts"
+msgstr "Conciertos"
+
+msgctxt "AppWindow"
+msgid "Streaming"
+msgstr "Streaming"
+
+msgctxt "AppWindow"
+msgid "Pharmacy"
+msgstr "Farmacia"
+
+msgctxt "AppWindow"
+msgid "Doctor"
+msgstr "Doctor"
+
+msgctxt "AppWindow"
+msgid "Gym"
+msgstr "Gimnasio"
+
+msgctxt "AppWindow"
+msgid "Clothing"
+msgstr "Ropa"
+
+msgctxt "AppWindow"
+msgid "Electronics"
+msgstr "Electrónicos"
+
+msgctxt "AppWindow"
+msgid "Electricity"
+msgstr "Luz"
+
+msgctxt "AppWindow"
+msgid "Water"
+msgstr "Agua"
+
+msgctxt "AppWindow"
+msgid "Gas"
+msgstr "Gas"
+
+msgctxt "AppWindow"
+msgid "Internet"
+msgstr "Internet"
+
+msgctxt "AppWindow"
+msgid "Phone"
+msgstr "Celular"
+
+msgctxt "AppWindow"
+msgid "Salary"
+msgstr "Salario"
+
+msgctxt "AppWindow"
+msgid "Interest"
+msgstr "Intereses"
+
+msgctxt "AppWindow"
+msgid "Savings"
+msgstr "Ahorro"
+
+msgctxt "AppWindow"
+msgid "Investments"
+msgstr "Inversión"
+
+msgctxt "AppWindow"
+msgid "Starting balance"
+msgstr "Saldo inicial"
+
+
+msgctxt "AppWindow"
+msgid "Movements"
+msgstr "Movimientos"
+
+msgctxt "AppWindow"
+msgid "Wallets"
+msgstr "Carteras"
+
+msgctxt "AppWindow"
+msgid "Categories"
+msgstr "Categorías"
+
+msgctxt "Dates"
+msgid "Jan"
+msgstr "ene"
+
+msgctxt "Dates"
+msgid "Feb"
+msgstr "feb"
+
+msgctxt "Dates"
+msgid "Mar"
+msgstr "mar"
+
+msgctxt "Dates"
+msgid "Apr"
+msgstr "abr"
+
+msgctxt "Dates"
+msgid "May"
+msgstr "may"
+
+msgctxt "Dates"
+msgid "Jun"
+msgstr "jun"
+
+msgctxt "Dates"
+msgid "Jul"
+msgstr "jul"
+
+msgctxt "Dates"
+msgid "Aug"
+msgstr "ago"
+
+msgctxt "Dates"
+msgid "Sep"
+msgstr "sep"
+
+msgctxt "Dates"
+msgid "Oct"
+msgstr "oct"
+
+msgctxt "Dates"
+msgid "Nov"
+msgstr "nov"
+
+msgctxt "Dates"
+msgid "Dec"
+msgstr "dic"
+
+msgctxt "Dates"
+msgid "Monday"
+msgstr "Lunes"
+
+msgctxt "Dates"
+msgid "Tuesday"
+msgstr "Martes"
+
+msgctxt "Dates"
+msgid "Wednesday"
+msgstr "Miércoles"
+
+msgctxt "Dates"
+msgid "Thursday"
+msgstr "Jueves"
+
+msgctxt "Dates"
+msgid "Friday"
+msgstr "Viernes"
+
+msgctxt "Dates"
+msgid "Saturday"
+msgstr "Sábado"
+
+msgctxt "Dates"
+msgid "Sunday"
+msgstr "Domingo"
+
+msgctxt "Dates"
+msgid "Today"
+msgstr "Hoy"
+
+msgctxt "Dates"
+msgid "Yesterday"
+msgstr "Ayer"
+
+msgctxt "Dates"
+msgid "{0} {1} {2} {3}"
+msgstr "{0} {1} {2} {3}"
+
+msgctxt "Dates"
+msgid "{0} {1} {2}"
+msgstr "{0} {1} {2}"
+
+msgctxt "MovementForm"
+msgid "Date"
+msgstr "Fecha"
+
+msgctxt "Dates"
+msgid "January"
+msgstr "Enero"
+
+msgctxt "Dates"
+msgid "February"
+msgstr "Febrero"
+
+msgctxt "Dates"
+msgid "March"
+msgstr "Marzo"
+
+msgctxt "Dates"
+msgid "April"
+msgstr "Abril"
+
+msgctxt "Dates"
+msgid "May"
+msgstr "Mayo"
+
+msgctxt "Dates"
+msgid "June"
+msgstr "Junio"
+
+msgctxt "Dates"
+msgid "July"
+msgstr "Julio"
+
+msgctxt "Dates"
+msgid "August"
+msgstr "Agosto"
+
+msgctxt "Dates"
+msgid "September"
+msgstr "Septiembre"
+
+msgctxt "Dates"
+msgid "October"
+msgstr "Octubre"
+
+msgctxt "Dates"
+msgid "November"
+msgstr "Noviembre"
+
+msgctxt "Dates"
+msgid "December"
+msgstr "Diciembre"
+
+msgctxt "Dates"
+msgid "{0} {1}"
+msgstr "{0} {1}"
+
+msgctxt "MovementsPage"
+msgid "No movements in this period"
+msgstr "Sin movimientos en este periodo"
+
+msgctxt "Dates"
+msgid "All time"
+msgstr "Desde el inicio"
+
+msgctxt "Dates"
+msgid "Last {0} days"
+msgstr "Últimos {0} días"
+
+msgctxt "Dates"
+msgid "{0} {1} {2} – {3} {4} {5}"
+msgstr "{0} {1} {2} – {3} {4} {5}"
+
+msgctxt "Dates"
+msgid "{0} {1} – {2} {3}"
+msgstr "{0} {1} – {2} {3}"
+
+msgctxt "Dates"
+msgid "{0} – {1} {2}"
+msgstr "{0} – {1} {2}"
+
+msgctxt "PeriodForm"
+msgid "Day"
+msgstr "Día"
+
+msgctxt "PeriodForm"
+msgid "Week"
+msgstr "Semana"
+
+msgctxt "PeriodForm"
+msgid "Month"
+msgstr "Mes"
+
+msgctxt "PeriodForm"
+msgid "Year"
+msgstr "Año"
+
+msgctxt "PeriodForm"
+msgid "Last"
+msgstr "Últimos"
+
+msgctxt "PeriodForm"
+msgid "days"
+msgstr "días"
+
+msgctxt "PeriodForm"
+msgid "All time"
+msgstr "Desde el inicio"
+
+msgctxt "PeriodForm"
+msgid "Enter from 1 to 3650 days"
+msgstr "Escribe de 1 a 3650 días"
+
+
+msgctxt "AddSheet"
+msgid "Edit wallet"
+msgstr "Editar cartera"
+
+msgctxt "CategoryForm"
+msgid "Icon"
+msgstr "Ícono"
+
+msgctxt "MovementForm"
+msgid "Category:"
+msgstr "Categoría:"
+
+msgctxt "MovementForm"
+msgid "From:"
+msgstr "Desde:"
+
+
+msgctxt "MovementForm"
+msgid "To:"
+msgstr "Hacia:"
+
+msgctxt "PickSheet"
+msgid "Categories"
+msgstr "Categorías"
+
+
+msgctxt "WalletForm"
+msgid "Color"
+msgstr "Color"
+
+msgctxt "WalletForm"
+msgid "Icon"
+msgstr "Ícono"
+
+msgctxt "AddSheet"
+msgid "Currency"
+msgstr "Moneda"
+
+msgctxt "AppWindow"
+msgid "Currency"
+msgstr "Moneda"
+
+msgctxt "MovementForm"
+msgid "Description"
+msgstr "Concepto"
+
+msgctxt "AddSheet"
+msgid "Period"
+msgstr "Periodo"
+
+msgctxt "AppWindow"
+msgid "General"
+msgstr "General"
+
+msgctxt "PickSheet"
+msgid "Wallets"
+msgstr "Carteras"
+
+msgctxt "AddSheet"
+msgid "Edit type"
+msgstr "Editar tipo"
+
+msgctxt "AppWindow"
+msgid "Catalogs"
+msgstr "Catálogos"
+
+msgctxt "AppWindow"
+msgid "Settings"
+msgstr "Ajustes"
+
+msgctxt "AppWindow"
+msgid "Types"
+msgstr "Tipos"
+
+msgctxt "GroupForm"
+msgid "Color"
+msgstr "Color"
+
+msgctxt "NetWorthCard"
+msgid "Total net worth"
+msgstr "Patrimonio total"
