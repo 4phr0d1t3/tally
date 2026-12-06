@@ -1,0 +1,44 @@
+# Builds the app for iPhone on a macOS machine in the cloud and leaves an
+# unsigned Tally.ipa to download from the run's page (Artifacts). Install it
+# with Sideloadly, which signs it with an Apple ID.
+name: iOS
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode in use
+        run: xcodebuild -version
+
+      - name: Rust for iPhone
+        run: rustup target add aarch64-apple-ios
+
+      - name: Cache Rust builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ios-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ios-
+
+      - name: Build
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        run: cargo build --release --locked --target aarch64-apple-ios -p tally
+
+      - name: Package
+        run: sh ios/package.sh target/aarch64-apple-ios/release/tally "${{ github.run_number }}" build/Tally.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tally-ipa
+          path: build/Tally.ipa
+          retention-days: 14
