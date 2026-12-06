@@ -14,8 +14,10 @@ work=$(mktemp -d)
 app="$work/Payload/Tally.app"
 mkdir -p "$app"
 
+here=$(dirname "$0")
 cp "$binary" "$app/tally"
-sed "s/BUILD_NUMBER/$build/" "$(dirname "$0")/Info.plist" > "$app/Info.plist"
+sed "s/BUILD_NUMBER/$build/" "$here/Info.plist" > "$app/Info.plist"
+cp "$here/AppIcon60x60@2x.png" "$here/AppIcon60x60@3x.png" "$app/"
 # iOS expects the bundle type marker next to Info.plist.
 printf 'APPL????' > "$app/PkgInfo"
 

@@ -15,7 +15,8 @@ App de finanzas personales. Primero para iOS, desarrollada desde Windows. Todos 
 - **Almacenamiento**: archivo propio de registros binarios de tamaño fijo, sin dependencias. Se descartaron SQLite (interpreta SQL), redb (árbol y transacciones innecesarias), rkyv (reescribe todo el archivo) y bytemuck (no hace falta).
 - **Fechas**: `timestamp` en UTC; el día se calcula en hora local con `chrono` (solo en `app/`, ya lo compila Slint, así que no suma crates). La lista de movimientos muestra un periodo (`View` en `main.rs`: día, semana, mes, año, últimos N días o todo; se elige tocando el título de `PeriodBar` y las flechas lo recorren) y se reconstruye completa en cada cambio, ordenada por fecha y agrupada por día. El saldo total está arriba de la pestaña Carteras.
 - **Idiomas**: inglés como principal (el texto en los `.slint`) y español. Se agregarán más después.
-- **Compilar para iOS**: runner de macOS en GitHub Actions, con XcodeGen y Xcode. Se instala con TestFlight y requiere la cuenta de Apple Developer.
+- **Compilar para iOS**: runner de macOS en GitHub Actions (`.github/workflows/ios.yml`). Hoy arma un `.ipa` sin firmar a mano (`ios/package.sh` + `ios/Info.plist`); falta el build firmado para TestFlight (cuenta de Apple Developer ya pagada).
+- **Ícono**: un brote sobre una moneda de oro, en colores sólidos sin degradados (`ios/icon/tally.svg`; `tally-glass.svg` y `tally-clear.svg` son las bases para Liquid Glass con Icon Composer). Los PNG de `ios/` se generan del SVG: 1024 con Edge sin ventana y los chicos reduciéndolo (Edge no dibuja ventanas tan pequeñas).
 
 ## Estructura
 

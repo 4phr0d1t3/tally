@@ -34,6 +34,18 @@
 	<array>
 		<string>arm64</string>
 	</array>
+	<!-- Home screen icon: AppIcon60x60@2x.png and @3x.png, next to Info.plist.
+	     Drawn from ios/icon/tally.svg. -->
+	<key>CFBundleIcons</key>
+	<dict>
+		<key>CFBundlePrimaryIcon</key>
+		<dict>
+			<key>CFBundleIconFiles</key>
+			<array>
+				<string>AppIcon60x60</string>
+			</array>
+		</dict>
+	</dict>
 	<!-- A plain launch screen, without a storyboard. -->
 	<key>UILaunchScreen</key>
 	<dict/>

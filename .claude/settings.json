@@ -46,7 +46,9 @@
       "WebFetch(domain:ecorpit.com)",
       "Bash(grep -n \"// Floating bar: the tabs and the + for the current one.\" -A45 app/ui/app.slint)",
       "Bash(python -I \"C:/Users/sebs/AppData/Local/Temp/claude/c--Users-sebs-Desktop-things-tally/6a007498-bfa0-4638-817a-6d0275f4bb9f/scratchpad/edit_rail.py\" app/ui/app.slint)",
-      "Bash(grep -n \"// The rail on the right\" -B4 app/ui/app.slint)"
+      "Bash(grep -n \"// The rail on the right\" -B4 app/ui/app.slint)",
+      "Bash(gh --version)",
+      "Bash(gh run *)"
     ],
     "additionalDirectories": [
       "C:\\Users\\sebs\\.cargo\\registry\\src\\*\\i-slint-common-1.16.1"
