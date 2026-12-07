@@ -8,10 +8,11 @@
 //! | 1     | week start       | u8: 0 Monday, 1 Sunday, 2 Saturday    |
 //! | 2..4  | expense category | u16, the one new expenses start with  |
 //! | 4..6  | income category  | u16, the one new income starts with   |
-//! | 6..32 | reserved         | zero                                  |
+//! | 6     | accent           | u8: 0 the system's, n palette n - 1   |
+//! | 7..32 | reserved         | zero                                  |
 //!
-//! These were reserved bytes before, so older files read as Monday and
-//! category 0 ("Other") for both.
+//! These were reserved bytes before, so older files read as Monday,
+//! category 0 ("Other") for both, and the system's accent.
 
 use std::io;
 use std::path::Path;
@@ -32,6 +33,7 @@ const CURRENCY: usize = 0;
 const WEEK_START: usize = 1;
 const EXPENSE_CATEGORY: usize = 2;
 const INCOME_CATEGORY: usize = 4;
+const ACCENT: usize = 6;
 
 impl Settings {
     /// Opens the settings file at `path`, creating it with the defaults if it
@@ -97,6 +99,18 @@ impl Settings {
         self.write(at, &category.to_le_bytes())
     }
 
+    /// The app's accent color: 0 the system's, `n` the palette's `n - 1`.
+    #[must_use]
+    pub fn accent(&self) -> u8 {
+        self.slot[ACCENT]
+    }
+
+    /// # Errors
+    /// I/O failures; on error nothing changes in memory.
+    pub fn set_accent(&mut self, value: u8) -> io::Result<()> {
+        self.set(ACCENT, value)
+    }
+
     fn set(&mut self, byte: usize, value: u8) -> io::Result<()> {
         self.write(byte, &[value])
     }
@@ -131,7 +145,9 @@ mod tests {
         s.set_week_start(1).unwrap();
         s.set_default_category(false, 300).unwrap();
         s.set_default_category(true, 7).unwrap();
+        s.set_accent(5).unwrap();
         let s = Settings::open(&path).unwrap();
+        assert_eq!(s.accent(), 5);
         assert_eq!((s.currency_index(), s.week_start()), (2, 1));
         assert_eq!(
             (s.default_category(false), s.default_category(true)),

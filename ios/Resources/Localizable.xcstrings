@@ -32,6 +32,16 @@
         }
       }
     },
+    "App color": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color de la app"
+          }
+        }
+      }
+    },
     "Archive": {
       "localizations": {
         "es": {

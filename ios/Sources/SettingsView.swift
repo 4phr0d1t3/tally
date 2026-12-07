@@ -35,6 +35,9 @@ struct SettingsView: View {
                     Text(Self.day(1)).tag(WeekStart.sunday)
                     Text(Self.day(7)).tag(WeekStart.saturday)
                 }
+                Section("App color") {
+                    AccentGrid()
+                }
                 Section {
                     CategoryField(
                         title: "Expense",
@@ -137,22 +140,48 @@ struct TypeHeader: View {
 
 extension View {
     /// Search and **+** (if `add`) as buttons of the navigation bar, **+**
-    /// on the right; in a sheet on iPhone Duo the system puts them in the
-    /// right column, under back. `overList` puts the search field over the
-    /// list instead (pages of the main screen on the Duo, whose bar buttons
-    /// would not reach the rail).
+    /// on the right. On iPhone Duo they are round buttons of our own in the
+    /// right column, under back (the system's search there opened into a
+    /// panel over the list), and search opens a field over the list.
+    /// `overList` keeps the field over the list instead, always (pages of
+    /// the main screen on the Duo, whose + is in the rail).
     func searchThenAdd(text: Binding<String>, overList: Bool = false, add: (() -> Void)?) -> some View {
         modifier(SearchThenAdd(text: text, overList: overList, add: add))
     }
 }
 
 private struct SearchThenAdd: ViewModifier {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
     @Binding var text: String
     let overList: Bool
     let add: (() -> Void)?
+    @State private var searching = false
+    @FocusState private var focused: Bool
+    /// Off while another page is pushed over this one: the column is placed
+    /// in screen coordinates.
+    @State private var onTop = true
 
     func body(content: Content) -> some View {
-        if overList {
+        if nav.rail && !overList {
+            content
+                .topBar {
+                    if searching {
+                        SearchCapsule(prompt: "Search", text: $text, focus: $focused)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                    }
+                }
+                .overlay {
+                    if onTop { column }
+                }
+                .onAppear { onTop = true }
+                .onDisappear { onTop = false }
+                .onChange(of: searching) { _, on in
+                    focused = on
+                    if !on { text = "" }
+                }
+        } else if overList {
             content
                 .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
                 .toolbar {
@@ -184,5 +213,55 @@ private struct SearchThenAdd: ViewModifier {
                     }
                 }
         }
+    }
+
+    /// Under the system's back button: search (blue while open) and +.
+    private var column: some View {
+        GeometryReader { g in
+            let frame = g.frame(in: .global)
+            VStack(spacing: 12) {
+                RoundButton(
+                    systemImage: "magnifyingglass", label: "Search",
+                    tint: searching ? store.accent : nil
+                ) {
+                    withAnimation { searching.toggle() }
+                }
+                if let add {
+                    RoundButton(systemImage: "plus", label: "Add", action: add)
+                }
+            }
+            .offset(
+                x: nav.railCenterX - frame.minX - RoundButton.size / 2,
+                y: nav.railTop + RoundButton.size + 12 - frame.minY)
+        }
+    }
+}
+
+/// The app's color for what is chosen or on: the system's, then the
+/// palette.
+struct AccentGrid: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: IconGrid.size), spacing: 14)], spacing: 14) {
+            ForEach(0...Look.palette.count, id: \.self) { i in
+                let index = UInt8(i)
+                Button {
+                    store.setAccent(index)
+                } label: {
+                    Circle()
+                        .fill(i == 0 ? Color.accentColor : Look.palette[i - 1])
+                        .frame(width: IconGrid.size, height: IconGrid.size)
+                        .overlay {
+                            if store.accentIndex == index {
+                                Glyph(name: "checkmark", size: IconGrid.size)
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.vertical, 8)
     }
 }

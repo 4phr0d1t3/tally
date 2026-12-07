@@ -72,6 +72,7 @@ final class Nav {
 }
 
 struct RootView: View {
+    @Environment(Store.self) private var store
     @State private var nav = Nav()
     @State private var railWidth: CGFloat = 0
     private static let statusShift: CGFloat = 6.5
@@ -114,6 +115,8 @@ struct RootView: View {
             }
         }
         .environment(nav)
+        // Read here, where a change of color redraws the screen.
+        .tint(store.accent)
         .background {
             GeometryReader { g in
                 Color.clear
@@ -123,7 +126,9 @@ struct RootView: View {
             }
         }
         .sheet(item: $nav.sheet) { sheet in
-            SheetView(sheet: sheet).environment(nav)
+            SheetView(sheet: sheet)
+                .environment(nav)
+                .tint(store.accent)
         }
     }
 
@@ -199,6 +204,9 @@ struct Rail: View {
             if nav.canGoBack {
                 RoundButton(systemImage: "chevron.left", label: "Back") { nav.back() }
             }
+            if nav.tab == .movements {
+                MovementSearchButton()
+            }
             if nav.tab == .wallets {
                 ReorderButton()
             }
@@ -220,6 +228,7 @@ struct Rail: View {
 /// The selection is a circle with the same margin on every side, so the
 /// bar's round ends are concentric with it.
 struct RailTabs: View {
+    @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
     @State private var pressing = false
     @State private var hovered: Tab?
@@ -264,7 +273,7 @@ struct RailTabs: View {
                                 .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .top)))
                         }
                     }
-                    .foregroundStyle(tab == current ? Color.accentColor : Color.primary)
+                    .foregroundStyle(tab == current ? store.accent : Color.primary)
                     .frame(width: item, height: itemHeight)
                 }
             }
@@ -345,14 +354,32 @@ struct Lens: View {
     }
 }
 
+/// Opens and closes the search through every movement; blue while open.
+struct MovementSearchButton: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        RoundButton(
+            systemImage: "magnifyingglass", label: "Search",
+            tint: store.searching ? store.accent : nil
+        ) {
+            withAnimation {
+                if store.searching { store.endSearch() } else { store.startSearch() }
+            }
+        }
+        .accessibilityAddTraits(store.searching ? .isSelected : [])
+    }
+}
+
 /// Turns dragging wallets into another order on and off; blue while on.
 struct ReorderButton: View {
+    @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
 
     var body: some View {
         RoundButton(
             systemImage: "arrow.up.arrow.down", label: "Reorder",
-            tint: nav.reordering ? .accentColor : nil
+            tint: nav.reordering ? store.accent : nil
         ) {
             withAnimation { nav.reordering.toggle() }
         }

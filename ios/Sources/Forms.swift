@@ -147,7 +147,7 @@ struct WalletForm: View {
         Form {
             Section {
                 HStack(spacing: 12) {
-                    Badge(icon: icon, color: Look.color(color), size: 44)
+                    Badge(icon: icon, color: Look.color(color), size: 54)
                     TextField("Name", text: $name)
                         .font(.title3)
                         .focused($focus, equals: .name)
@@ -248,7 +248,7 @@ struct CategoryForm: View {
         Form {
             Section {
                 HStack(spacing: 12) {
-                    Badge(icon: icon, color: store.groupColor(group), size: 44)
+                    Badge(icon: icon, color: store.groupColor(group), size: 54)
                     TextField("Name", text: $name)
                         .font(.title3)
                         .focused($focus, equals: .name)
@@ -538,8 +538,8 @@ extension View {
 
 /// A form's buttons. On iPhone Duo they make a column like the main
 /// screen's: save (green) and cancel under the system's indicators; at the
-/// bottom, where the tabs are, the red button that removes, and above it,
-/// while the keyboard is up, the one that puts it away. Elsewhere: the
+/// bottom, where the tabs are, the red button that removes; and while the
+/// keyboard is up, right above it, the one that puts it away. Elsewhere: the
 /// navigation bar, and the form's own remove button.
 struct FormControls: ViewModifier {
     @Environment(Nav.self) private var nav
@@ -573,32 +573,30 @@ struct FormControls: ViewModifier {
             }
     }
 
-    /// Placed in screen coordinates; the height stops at the keyboard.
+    /// Placed in screen coordinates. The red button keeps its corner, where
+    /// the tabs are (under the keyboard while it is up); the keyboard's
+    /// button sits right above the keyboard, as tall as the view goes.
     private var column: some View {
         GeometryReader { g in
             let frame = g.frame(in: .global)
             let x = nav.railCenterX - frame.minX - RoundButton.size / 2
-            // Same gap to the bottom as the tabs, or right above the keyboard.
-            let bottom = keyboard ? 12 : max(12, 38 - (nav.screenHeight - frame.maxY))
             VStack(spacing: 12) {
                 RoundButton(systemImage: "checkmark", label: "Save", tint: .green, action: save)
                 RoundButton(systemImage: "xmark", label: "Cancel", action: cancel)
             }
             .offset(x: x, y: nav.railTop - frame.minY)
-            VStack(spacing: 12) {
-                if keyboard {
-                    RoundButton(systemImage: "keyboard.chevron.compact.down", label: "Hide keyboard") {
-                        UIApplication.shared.sendAction(
-                            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    }
-                    .transition(.opacity)
-                }
-                if let remove {
-                    RoundButton(systemImage: remove.icon, label: remove.label, tint: .red, action: remove.action)
-                }
+            if let remove {
+                RoundButton(systemImage: remove.icon, label: remove.label, tint: .red, action: remove.action)
+                    .offset(x: x, y: nav.screenHeight - 38 - RoundButton.size - frame.minY)
             }
-            .frame(width: RoundButton.size, height: max(0, g.size.height - bottom), alignment: .bottom)
-            .offset(x: x)
+            if keyboard {
+                RoundButton(systemImage: "keyboard.chevron.compact.down", label: "Hide keyboard") {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+                .offset(x: x, y: g.size.height - 12 - RoundButton.size)
+                .transition(.opacity)
+            }
         }
     }
 }
@@ -616,7 +614,7 @@ struct CategoryField: View {
             LabeledContent(title) {
                 if let c = store.categories.first(where: { $0.index == selection }) {
                     HStack(spacing: 8) {
-                        Badge(icon: c.icon, color: store.groupColor(c.group), size: 28)
+                        Badge(icon: c.icon, color: store.groupColor(c.group), size: 34)
                         Text(c.name)
                     }
                 }
@@ -676,6 +674,7 @@ struct CategoryChoice: View {
             }
             .environment(store)
             .environment(nav)
+            .tint(store.accent)
         }
     }
 }
@@ -694,7 +693,7 @@ struct WalletField: View {
             LabeledContent(title) {
                 if let w = store.wallets.first(where: { $0.index == selection }) {
                     HStack(spacing: 8) {
-                        Badge(icon: w.icon, color: Look.color(w.color), size: 28)
+                        Badge(icon: w.icon, color: Look.color(w.color), size: 34)
                         Text(w.name)
                     }
                 }
@@ -733,6 +732,7 @@ struct WalletChoice: View {
             }
             .environment(store)
             .environment(nav)
+            .tint(store.accent)
         }
     }
 
@@ -767,7 +767,7 @@ struct WalletChoice: View {
 }
 
 struct IconGrid: View {
-    static let size: CGFloat = 44
+    static let size: CGFloat = 52
 
     @Binding var selection: UInt8
     let color: Color

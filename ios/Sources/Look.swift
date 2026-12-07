@@ -99,7 +99,8 @@ extension Color {
 struct Badge: View {
     let icon: UInt8
     let color: Color
-    var size: CGFloat = 32
+    /// In lists; the icon keeps its share of the circle at any size.
+    var size: CGFloat = 40
     var filled = true
 
     var body: some View {

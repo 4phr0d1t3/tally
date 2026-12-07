@@ -77,8 +77,8 @@ struct MovementsView: View {
     }
 }
 
-/// The Duo's bar: previous, the period, next and search, as round buttons;
-/// while searching, the search field and a button to close it.
+/// The Duo's bar: previous, the period and next, as round buttons; while
+/// searching, the search field (search opens and closes from the rail).
 struct PeriodBar: View {
     @Environment(Store.self) private var store
     var searchFocus: FocusState<Bool>.Binding
@@ -87,7 +87,6 @@ struct PeriodBar: View {
         HStack(spacing: 12) {
             if store.searching {
                 SearchField(focus: searchFocus)
-                RoundButton(systemImage: "xmark", label: "Close search") { store.endSearch() }
             } else {
                 RoundButton(systemImage: "chevron.left", label: "Previous") { store.shift(-1) }
                     .disabled(!store.canShift)
@@ -98,7 +97,6 @@ struct PeriodBar: View {
                 RoundButton(systemImage: "chevron.right", label: "Next") { store.shift(1) }
                     .disabled(!store.canShift)
                     .opacity(store.canShift ? 1 : 0.4)
-                RoundButton(systemImage: "magnifyingglass", label: "Search") { store.startSearch() }
             }
         }
         .padding(.horizontal, 16)
@@ -159,9 +157,23 @@ struct SearchField: View {
     var focus: FocusState<Bool>.Binding
 
     var body: some View {
+        SearchCapsule(
+            prompt: "Search movements",
+            text: Binding(get: { store.query }, set: { store.setQuery($0) }),
+            focus: focus)
+    }
+}
+
+/// A search field in a glass capsule, as tall as the round buttons.
+struct SearchCapsule: View {
+    let prompt: LocalizedStringKey
+    @Binding var text: String
+    var focus: FocusState<Bool>.Binding
+
+    var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search movements", text: Binding(get: { store.query }, set: { store.setQuery($0) }))
+            TextField(prompt, text: $text)
                 .focused(focus)
                 .submitLabel(.search)
                 .autocorrectionDisabled()

@@ -230,6 +230,17 @@ impl Book {
         Ok(s.settings.set_default_category(income, category)?)
     }
 
+    /// The app's accent color: 0 the system's, `n` the palette's `n - 1`.
+    pub fn accent(&self) -> u8 {
+        self.lock().settings.accent()
+    }
+
+    /// # Errors
+    /// I/O failures.
+    pub fn set_accent(&self, accent: u8) -> Result<()> {
+        Ok(self.lock().settings.set_accent(accent)?)
+    }
+
     pub fn week_start(&self) -> WeekStart {
         WeekStart::from_u8(self.lock().settings.week_start())
     }

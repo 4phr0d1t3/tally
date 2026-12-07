@@ -28,6 +28,10 @@ final class Store {
     private(set) var totals: Totals?
     private(set) var currencyIndex: UInt8 = 0
     private(set) var weekStart: WeekStart = .monday
+    /// The app's color for what is chosen or on: 0 the system's, `n` the
+    /// palette's `n - 1`.
+    private(set) var accentIndex: UInt8 = 0
+    var accent: Color { accentIndex == 0 ? .accentColor : Look.color(accentIndex - 1) }
     /// The categories new expenses and new income start with.
     private(set) var defaultExpense: UInt16 = 0
     private(set) var defaultIncome: UInt16 = 0
@@ -52,6 +56,7 @@ final class Store {
         totals = book.totals()
         currencyIndex = book.currencyIndex()
         weekStart = book.weekStart()
+        accentIndex = book.accent()
         defaultExpense = book.defaultCategory(kind: .expense) ?? 0
         defaultIncome = book.defaultCategory(kind: .income) ?? 0
         if searching {
@@ -166,6 +171,11 @@ final class Store {
 
     func setDefaultCategory(_ kind: MoveKind, _ category: UInt16) {
         run { try $0.setDefaultCategory(kind: kind, category: category) }
+    }
+
+    func setAccent(_ index: UInt8) {
+        try? book.setAccent(accent: index)
+        reload()
     }
 
     func setWeekStart(_ start: WeekStart) {
