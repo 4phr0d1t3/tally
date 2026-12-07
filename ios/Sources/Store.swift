@@ -104,6 +104,20 @@ final class Store {
         return custom.isEmpty ? Look.groupName(index) : custom
     }
 
+    /// The categories split by type, in the order `categories` has them
+    /// (by type, "Other" last).
+    var categoryGroups: [CategorySection] {
+        var sections: [CategorySection] = []
+        for c in categories {
+            if sections.last?.group == c.group {
+                sections[sections.count - 1].categories.append(c)
+            } else {
+                sections.append(CategorySection(group: c.group, categories: [c]))
+            }
+        }
+        return sections
+    }
+
     func groupColor(_ index: UInt8) -> Color {
         Look.color(groups.first { $0.index == index }?.color ?? 0)
     }
@@ -127,6 +141,12 @@ final class Store {
             return error.localizedDescription
         }
     }
+}
+
+/// The categories of one type.
+struct CategorySection {
+    let group: UInt8
+    var categories: [CategoryInfo]
 }
 
 extension Day {

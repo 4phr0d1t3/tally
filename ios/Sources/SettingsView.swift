@@ -53,26 +53,28 @@ struct SettingsView: View {
     }
 }
 
+/// The categories, in a section per type, named by it.
 struct CategoriesView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
 
     var body: some View {
-        List(store.categories, id: \.index) { c in
-            Button {
-                nav.sheet = .editCategory(c)
-            } label: {
-                HStack(spacing: 12) {
-                    Badge(icon: c.icon, color: store.groupColor(c.group))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(c.name)
-                        Text(store.groupName(c.group))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+        List {
+            ForEach(store.categoryGroups, id: \.group) { section in
+                Section(store.groupName(section.group)) {
+                    ForEach(section.categories, id: \.index) { c in
+                        Button {
+                            nav.sheet = .editCategory(c)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Badge(icon: c.icon, color: store.groupColor(c.group))
+                                Text(c.name)
+                            }
+                        }
+                        .tint(.primary)
                     }
                 }
             }
-            .tint(.primary)
         }
         .navigationTitle("Categories")
         .navigationBarBackButtonHidden(nav.rail)

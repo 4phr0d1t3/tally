@@ -28,37 +28,35 @@ struct MovementForm: View {
     var body: some View {
         Form {
             Section {
-                Picker("Kind", selection: $kind) {
-                    Text("Expense").tag(MoveKind.expense)
-                    Text("Income").tag(MoveKind.income)
-                    Text("Transfer").tag(MoveKind.transfer)
-                }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-            }
-            Section {
-                MoneyField(cents: $cents, focus: $focus)
+                MoneyField(cents: $cents, focus: $focus, large: true)
                 TextField("Description", text: $name)
                     .focused($focus, equals: .name)
                     .submitLabel(.done)
             }
             Section {
+                KindSwitch(kind: $kind)
+                    .fullSeparator()
                 if kind == .transfer {
                     WalletPicker(title: "From", selection: $from)
                     WalletPicker(title: "To", selection: $to)
                 } else {
                     Picker("Category", selection: $category) {
-                        ForEach(store.categories, id: \.index) { c in
-                            Label {
-                                Text(c.name)
-                            } icon: {
-                                Badge(icon: c.icon, color: store.groupColor(c.group), size: 28)
+                        // A section per type, as in Settings.
+                        ForEach(store.categoryGroups, id: \.group) { section in
+                            Section(store.groupName(section.group)) {
+                                ForEach(section.categories, id: \.index) { c in
+                                    Label {
+                                        Text(c.name)
+                                    } icon: {
+                                        Badge(icon: c.icon, color: store.groupColor(c.group), size: 28)
+                                    }
+                                    .tag(c.index)
+                                }
                             }
-                            .tag(c.index)
                         }
                     }
                     .pickerStyle(.navigationLink)
+                    .fullSeparator()
                     WalletPicker(title: "Wallet", selection: $from)
                 }
                 DatePicker("Date", selection: $date, displayedComponents: .date)
@@ -374,6 +372,8 @@ struct MoneyField: View {
     @Environment(Store.self) private var store
     @Binding var cents: Int64
     var focus: FocusState<FormField?>.Binding
+    /// The amount a form is about: big, symbol in the same color.
+    var large = false
     @State private var text = ""
 
     var body: some View {
@@ -381,17 +381,18 @@ struct MoneyField: View {
         HStack(spacing: 4) {
             if !currency.prefix.isEmpty {
                 Text(currency.prefix.trimmingCharacters(in: .whitespaces))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(large ? .primary : .secondary)
             }
             TextField(store.book.formatNumber(cents: 0), text: $text)
                 .keyboardType(.numberPad)
                 .focused(focus, equals: .amount)
             if !currency.suffix.isEmpty {
                 Text(currency.suffix.trimmingCharacters(in: .whitespaces))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(large ? .primary : .secondary)
             }
         }
-        .font(.title2.weight(.semibold))
+        .font(large ? .largeTitle.bold() : .title2.weight(.semibold))
+        .padding(.vertical, large ? 6 : 0)
         .monospacedDigit()
         .onAppear { text = shown(cents) }
         .onChange(of: text) { _, typed in
@@ -409,6 +410,64 @@ struct MoneyField: View {
     /// Empty for zero, so the placeholder shows.
     private func shown(_ value: Int64) -> String {
         value == 0 ? "" : store.book.formatNumber(cents: value)
+    }
+}
+
+/// Income, expense or transfer, as arrows in their colors: up and green,
+/// down and red, sideways and blue.
+struct KindSwitch: View {
+    @Binding var kind: MoveKind
+    @Namespace private var selection
+
+    private struct Option {
+        let kind: MoveKind
+        let icon: String
+        let color: Color
+        let label: LocalizedStringKey
+    }
+
+    private static let options = [
+        Option(kind: .income, icon: "arrow.up", color: .green, label: "Income"),
+        Option(kind: .expense, icon: "arrow.down", color: .red, label: "Expense"),
+        Option(kind: .transfer, icon: "arrow.right", color: .blue, label: "Transfer"),
+    ]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Self.options.indices, id: \.self) { i in
+                let option = Self.options[i]
+                let on = kind == option.kind
+                Button {
+                    withAnimation(.snappy) { kind = option.kind }
+                } label: {
+                    Glyph(name: option.icon, size: 36)
+                        .foregroundStyle(on ? Color.white : option.color)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background {
+                            if on {
+                                Capsule()
+                                    .fill(option.color)
+                                    .matchedGeometryEffect(id: "selection", in: selection)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(option.label))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Color(.tertiarySystemFill), in: Capsule())
+        .padding(.vertical, 4)
+    }
+}
+
+extension View {
+    /// The line under this row starts where the row does, as under the
+    /// rows that are only text (a row with an icon starts it at its text).
+    func fullSeparator() -> some View {
+        alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }
     }
 }
 
