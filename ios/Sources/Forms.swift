@@ -549,16 +549,21 @@ struct FormControls: ViewModifier {
     let focused: Bool
     let hideKeyboard: () -> Void
     @State private var keyboard = false
+    /// Off while a page is pushed over the form: the column is placed in
+    /// screen coordinates, so it would stay over that page.
+    @State private var onTop = true
 
     func body(content: Content) -> some View {
         content
+            .onAppear { onTop = true }
+            .onDisappear { onTop = false }
             .toolbar {
                 if !nav.rail {
                     FormToolbar(cancel: cancel, save: save, hideKeyboard: focused ? hideKeyboard : nil)
                 }
             }
             .overlay {
-                if nav.rail { column }
+                if nav.rail && onTop { column }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 withAnimation { keyboard = true }
@@ -666,7 +671,7 @@ struct CategoryChoice: View {
                 }
             }
         }
-        .searchable(text: $search)
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $creating) {
@@ -730,7 +735,7 @@ struct WalletChoice: View {
             section("Spending", found.filter { !$0.savings })
             section("Savings", found.filter(\.savings))
         }
-        .searchable(text: $search)
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $creating) {

@@ -100,7 +100,7 @@ struct CategoriesView: View {
         .overlay {
             if sections.isEmpty && !search.isEmpty { ContentUnavailableView.search(text: search) }
         }
-        .searchable(text: $search)
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
         .navigationTitle("Categories")
         .navigationBarBackButtonHidden(nav.rail)
         .toolbar { PlusItem(nav: nav, sheet: .newCategory) }
