@@ -41,12 +41,11 @@ jobs:
           key: ios-${{ hashFiles('Cargo.lock') }}
           restore-keys: ios-
 
-      # Outside Xcode, so Xcode's environment does not reach the build
-      # scripts of Rust crates (they compile for the Mac itself).
+      # The library and its Swift side. Outside Xcode, so Xcode's environment
+      # does not reach the build scripts of Rust crates (they compile for the
+      # Mac itself).
       - name: Build Rust
-        env:
-          IPHONEOS_DEPLOYMENT_TARGET: "16.0"
-        run: cargo build --release --locked --target aarch64-apple-ios -p tally
+        run: sh ios/build-rust.sh
 
       - name: Signing certificate and profile
         env:

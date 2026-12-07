@@ -1,0 +1,517 @@
+//! The user's data, open: what each screen asks for and every change.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use chrono::NaiveDate;
+use tally_core::money::{CURRENCIES, Currency};
+use tally_core::record::{NO_ACCOUNT, NO_CATEGORY, NO_NOTE};
+use tally_core::{Catalog, Group, Item, Kind, Ledger, Names, Record, Settings};
+
+use crate::dates::{from_day, local_date, now, timestamp_on, to_day, today};
+use crate::error::{BookError, Result};
+use crate::model::{
+    CategoryInfo, CurrencyInfo, Day, DayGroup, Defaults, GroupInfo, MoveKind, Movement,
+    MovementInput, WalletInfo, move_kind,
+};
+use crate::period::{self, Period};
+
+/// The user's data: every file of the app's folder, open.
+#[derive(uniffi::Object)]
+pub struct Book {
+    state: Mutex<State>,
+}
+
+struct State {
+    ledger: Ledger,
+    wallets: Catalog,
+    categories: Catalog,
+    groups: Catalog,
+    names: Names,
+    settings: Settings,
+    starting_balance_name: String,
+}
+
+#[allow(clippy::needless_pass_by_value)] // UniFFI hands every argument over owned.
+#[uniffi::export]
+impl Book {
+    /// Opens the data in `dir`, creating it with `defaults` on first launch.
+    ///
+    /// # Errors
+    /// I/O failures, or files that are not Book files of this version.
+    #[uniffi::constructor]
+    pub fn open(dir: String, defaults: Defaults) -> Result<Arc<Self>> {
+        let dir = Path::new(&dir);
+        std::fs::create_dir_all(dir)?;
+
+        let mut wallets = Catalog::wallets(dir.join("wallets.tly"))?;
+        let default_wallet =
+            Item::new(&defaults.wallet_name).with_look(defaults.wallet_icon, defaults.wallet_color);
+        // Movements made before wallets existed point to wallet 0.
+        if wallets.all().is_empty() {
+            wallets.add(default_wallet)?;
+        }
+
+        let mut categories = Catalog::categories(dir.join("categories.tly"))?;
+        if categories.all().is_empty() {
+            let items: Vec<Item> = defaults
+                .categories
+                .iter()
+                .map(|c| {
+                    Item::new(&c.name)
+                        .with_group(Group::from_u8(c.group))
+                        .with_look(c.icon, 0)
+                })
+                .collect();
+            categories.add_all(&items)?;
+        }
+
+        let group_defaults: Vec<Item> = defaults
+            .group_colors
+            .iter()
+            .map(|&color| Item::new("").with_look(0, color))
+            .collect();
+        let groups = Catalog::groups(dir.join("groups.tly"), &group_defaults)?;
+
+        Ok(Arc::new(Self {
+            state: Mutex::new(State {
+                ledger: Ledger::open(dir.join("ledger.tly"))?,
+                wallets,
+                categories,
+                groups,
+                names: Names::open(dir.join("names.tly"))?,
+                settings: Settings::open(dir.join("settings.tly"))?,
+                starting_balance_name: defaults.starting_balance_name,
+            }),
+        }))
+    }
+
+    /// Today, in local time.
+    pub fn today(&self) -> Day {
+        to_day(today())
+    }
+
+    /// The movements of `period` around `anchor`, by day, newest first.
+    pub fn days(&self, period: Period, anchor: Day) -> Vec<DayGroup> {
+        let s = self.lock();
+        let anchor = from_day(anchor).unwrap_or_else(today);
+        let mut live: Vec<(NaiveDate, usize, &Record)> = s
+            .ledger
+            .live()
+            .map(|(i, r)| (local_date(r.timestamp), i, r))
+            .filter(|(d, _, _)| period::contains(period, anchor, *d))
+            .collect();
+        // Same second: the one added last goes first.
+        live.sort_unstable_by_key(|&(_, i, r)| std::cmp::Reverse((r.timestamp, i)));
+
+        let currency = s.settings.currency();
+        live.chunk_by(|a, b| a.0 == b.0)
+            .map(|same_day| {
+                let total: i64 = same_day.iter().map(|(_, _, r)| r.signed_cents()).sum();
+                DayGroup {
+                    date: to_day(same_day[0].0),
+                    total_cents: total,
+                    total_text: flow_text(currency, total),
+                    movements: same_day
+                        .iter()
+                        .map(|&(d, i, r)| s.movement(i, r, d))
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
+    /// First and last day of `period` around `anchor`; `None` for everything.
+    pub fn period_range(&self, period: Period, anchor: Day) -> Option<Vec<Day>> {
+        let (first, last) = period::range(period, from_day(anchor)?)?;
+        Some(vec![to_day(first), to_day(last)])
+    }
+
+    /// The anchor `delta` periods away; the same anchor for everything.
+    pub fn shift_period(&self, period: Period, anchor: Day, delta: i32) -> Day {
+        from_day(anchor)
+            .and_then(|a| period::shift(period, a, delta))
+            .map_or(anchor, to_day)
+    }
+
+    /// Total of every wallet, in cents.
+    pub fn balance(&self) -> i64 {
+        self.lock().ledger.balance()
+    }
+
+    pub fn balance_text(&self) -> String {
+        let s = self.lock();
+        s.settings.currency().format(s.ledger.balance())
+    }
+
+    /// Wallets that are not archived.
+    pub fn wallets(&self) -> Vec<WalletInfo> {
+        let s = self.lock();
+        s.wallets.active().map(|(i, _)| s.wallet(i)).collect()
+    }
+
+    /// Categories that are not archived, by group ("Other" last), then in
+    /// the order they were added.
+    pub fn categories(&self) -> Vec<CategoryInfo> {
+        let s = self.lock();
+        let mut list: Vec<CategoryInfo> = s
+            .categories
+            .active()
+            .filter_map(|(i, _)| s.category(i))
+            .collect();
+        list.sort_by_key(|c| (c.group == Group::Other as u8, c.group));
+        list
+    }
+
+    /// How each group looks, in [`Group::ALL`] order.
+    pub fn groups(&self) -> Vec<GroupInfo> {
+        let s = self.lock();
+        (0..=u8::MAX)
+            .zip(s.groups.all())
+            .map(|(index, g)| GroupInfo {
+                index,
+                name: g.name().to_owned(),
+                color: g.color,
+            })
+            .collect()
+    }
+
+    pub fn currencies(&self) -> Vec<CurrencyInfo> {
+        CURRENCIES
+            .iter()
+            .map(|c| CurrencyInfo {
+                code: c.code.to_owned(),
+                prefix: c.prefix.to_owned(),
+                suffix: c.suffix.to_owned(),
+            })
+            .collect()
+    }
+
+    pub fn currency_index(&self) -> u8 {
+        self.lock().settings.currency_index()
+    }
+
+    /// # Errors
+    /// I/O failures.
+    pub fn set_currency(&self, index: u8) -> Result<()> {
+        Ok(self.lock().settings.set_currency(index)?)
+    }
+
+    /// `cents` with the currency's symbol: "-$1,230.00", "1.230,00 €".
+    pub fn format_money(&self, cents: i64) -> String {
+        self.lock().settings.currency().format(cents)
+    }
+
+    /// The number alone, for an amount field: "1,230.00".
+    pub fn format_number(&self, cents: i64) -> String {
+        self.lock().settings.currency().number(cents)
+    }
+
+    /// The movement at `index`, to fill the form for editing it.
+    ///
+    /// # Errors
+    /// `NotFound` if there is no live movement there.
+    pub fn movement_input(&self, index: u64) -> Result<MovementInput> {
+        let s = self.lock();
+        let r = s.record(index)?;
+        Ok(MovementInput {
+            kind: move_kind(r.kind),
+            amount_cents: r.amount_cents,
+            name: s.names.get(r.note).unwrap_or("").to_owned(),
+            category: (r.kind != Kind::Transfer && r.category != NO_CATEGORY).then_some(r.category),
+            from: r.account,
+            to: (r.kind == Kind::Transfer && r.to_account != NO_ACCOUNT).then_some(r.to_account),
+            date: to_day(local_date(r.timestamp)),
+        })
+    }
+
+    /// Adds a movement and returns its index.
+    ///
+    /// # Errors
+    /// `InvalidAmount`, `SameWallet`, `NotFound` for an unknown wallet, or
+    /// I/O failures.
+    pub fn add_movement(&self, input: MovementInput) -> Result<u64> {
+        let mut s = self.lock();
+        let date = from_day(input.date).unwrap_or_else(today);
+        let mut record = s.record_from(&input, timestamp_on(date))?;
+        s.save_name(&mut record, &input.name)?;
+        let index = s.ledger.append(record)?;
+        Ok(index as u64)
+    }
+
+    /// Saves the movement at `index`. It keeps its exact time unless its day
+    /// changes.
+    ///
+    /// # Errors
+    /// As [`Book::add_movement`], and `NotFound` for an unknown index.
+    pub fn update_movement(&self, index: u64, input: MovementInput) -> Result<()> {
+        let mut s = self.lock();
+        let old = s.record(index)?;
+        let date = from_day(input.date).unwrap_or_else(today);
+        let timestamp = if local_date(old.timestamp) == date {
+            old.timestamp
+        } else {
+            timestamp_on(date)
+        };
+        let mut record = s.record_from(&input, timestamp)?;
+        record.note = old.note;
+        record.flags = old.flags;
+        s.save_name(&mut record, &input.name)?;
+        Ok(s.ledger.update(usize_index(index)?, record)?)
+    }
+
+    /// # Errors
+    /// `NotFound` for an unknown index, or I/O failures.
+    pub fn delete_movement(&self, index: u64) -> Result<()> {
+        let mut s = self.lock();
+        s.record(index)?;
+        Ok(s.ledger.remove(usize_index(index)?)?)
+    }
+
+    /// Adds a wallet; a starting balance other than zero (negative for
+    /// debts) becomes a named movement without category.
+    ///
+    /// # Errors
+    /// `EmptyName`, or I/O failures.
+    pub fn add_wallet(
+        &self,
+        name: String,
+        icon: u8,
+        color: u8,
+        starting_cents: i64,
+    ) -> Result<u16> {
+        let mut s = self.lock();
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(BookError::EmptyName);
+        }
+        let index = s.wallets.add(Item::new(name).with_look(icon, color))?;
+        if starting_cents != 0 {
+            let kind = if starting_cents > 0 {
+                Kind::Income
+            } else {
+                Kind::Expense
+            };
+            let mut record = Record::new(now(), starting_cents.saturating_abs(), kind);
+            record.account = index;
+            record.category = NO_CATEGORY;
+            let starting = s.starting_balance_name.clone();
+            s.save_name(&mut record, &starting)?;
+            s.ledger.append(record)?;
+        }
+        Ok(index)
+    }
+
+    /// # Errors
+    /// `EmptyName`, `NotFound`, or I/O failures.
+    pub fn update_wallet(&self, index: u16, name: String, icon: u8, color: u8) -> Result<()> {
+        let mut s = self.lock();
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(BookError::EmptyName);
+        }
+        let flags = s.wallets.get(index).ok_or(BookError::NotFound)?.flags;
+        let mut item = Item::new(name).with_look(icon, color);
+        item.flags = flags;
+        Ok(s.wallets.update(index, item)?)
+    }
+
+    /// # Errors
+    /// `LastWallet`, `NotFound`, or I/O failures.
+    pub fn archive_wallet(&self, index: u16) -> Result<()> {
+        let mut s = self.lock();
+        if s.wallets.active().count() < 2 {
+            return Err(BookError::LastWallet);
+        }
+        Ok(s.wallets.archive(index)?)
+    }
+
+    /// # Errors
+    /// `EmptyName`, or I/O failures.
+    pub fn add_category(&self, name: String, group: u8, icon: u8) -> Result<u16> {
+        let mut s = self.lock();
+        let item = category_item(&name, group, icon)?;
+        Ok(s.categories.add(item)?)
+    }
+
+    /// # Errors
+    /// `EmptyName`, `NotFound`, or I/O failures.
+    pub fn update_category(&self, index: u16, name: String, group: u8, icon: u8) -> Result<()> {
+        let mut s = self.lock();
+        let flags = s.categories.get(index).ok_or(BookError::NotFound)?.flags;
+        let mut item = category_item(&name, group, icon)?;
+        item.flags = flags;
+        Ok(s.categories.update(index, item)?)
+    }
+
+    /// # Errors
+    /// `LockedCategory` for "Other", `NotFound`, or I/O failures.
+    pub fn archive_category(&self, index: u16) -> Result<()> {
+        if index == 0 {
+            return Err(BookError::LockedCategory);
+        }
+        Ok(self.lock().categories.archive(index)?)
+    }
+
+    /// Renames a group ("" goes back to the default name) and sets its
+    /// color.
+    ///
+    /// # Errors
+    /// `NotFound`, or I/O failures.
+    pub fn update_group(&self, index: u8, name: String, color: u8) -> Result<()> {
+        let mut s = self.lock();
+        let item = Item::new(name.trim()).with_look(0, color);
+        Ok(s.groups.update(index.into(), item)?)
+    }
+}
+
+impl Book {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        // A panic while holding it leaves the files consistent: every write
+        // is one slot.
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl State {
+    fn record(&self, index: u64) -> Result<Record> {
+        let r = self
+            .ledger
+            .records()
+            .get(usize_index(index)?)
+            .copied()
+            .ok_or(BookError::NotFound)?;
+        if r.is_deleted() {
+            return Err(BookError::NotFound);
+        }
+        Ok(r)
+    }
+
+    fn record_from(&self, input: &MovementInput, timestamp: i64) -> Result<Record> {
+        if input.amount_cents <= 0 {
+            return Err(BookError::InvalidAmount);
+        }
+        self.wallets.get(input.from).ok_or(BookError::NotFound)?;
+        let kind = match input.kind {
+            MoveKind::Expense => Kind::Expense,
+            MoveKind::Income => Kind::Income,
+            MoveKind::Transfer => Kind::Transfer,
+        };
+        let mut r = Record::new(timestamp, input.amount_cents, kind);
+        r.account = input.from;
+        r.category = match kind {
+            Kind::Transfer => NO_CATEGORY,
+            _ => input
+                .category
+                .filter(|&c| self.categories.get(c).is_some())
+                .unwrap_or(0),
+        };
+        if kind == Kind::Transfer {
+            match input.to {
+                Some(to) if to != input.from => {
+                    self.wallets.get(to).ok_or(BookError::NotFound)?;
+                    r.to_account = to;
+                }
+                _ => return Err(BookError::SameWallet),
+            }
+        }
+        Ok(r)
+    }
+
+    /// A movement that already has a name slot overwrites it, even with an
+    /// empty name; one without gets a slot only if `name` is not empty.
+    fn save_name(&mut self, record: &mut Record, name: &str) -> Result<()> {
+        let name = name.trim();
+        if record.note != NO_NOTE {
+            self.names.set(record.note, name)?;
+        } else if !name.is_empty() {
+            record.note = self.names.add(name)?;
+        }
+        Ok(())
+    }
+
+    fn wallet(&self, index: u16) -> WalletInfo {
+        let currency = self.settings.currency();
+        let balance = self.ledger.wallet_balance(index);
+        let w = self.wallets.get(index);
+        WalletInfo {
+            index,
+            name: w.map_or("?", Item::name).to_owned(),
+            icon: w.map_or(0, |w| w.icon),
+            color: w.map_or(0, |w| w.color),
+            balance_cents: balance,
+            balance_text: currency.format(balance),
+            archived: w.is_some_and(Item::is_archived),
+        }
+    }
+
+    fn category(&self, index: u16) -> Option<CategoryInfo> {
+        let c = self.categories.get(index)?;
+        Some(CategoryInfo {
+            index,
+            name: c.name().to_owned(),
+            group: c.group as u8,
+            icon: c.icon,
+            locked: index == 0,
+        })
+    }
+
+    fn movement(&self, index: usize, r: &Record, date: NaiveDate) -> Movement {
+        let currency = self.settings.currency();
+        let signed = if r.kind == Kind::Income {
+            r.amount_cents
+        } else {
+            -r.amount_cents
+        };
+        Movement {
+            index: index as u64,
+            kind: move_kind(r.kind),
+            amount_cents: r.amount_cents,
+            amount_text: flow_text(currency, signed),
+            name: self.names.get(r.note).unwrap_or("").to_owned(),
+            category: match r.kind {
+                Kind::Transfer => None,
+                _ => self.category(r.category),
+            },
+            from: self.wallet(r.account),
+            to: (r.kind == Kind::Transfer && r.to_account != NO_ACCOUNT)
+                .then(|| self.wallet(r.to_account)),
+            date: to_day(date),
+        }
+    }
+}
+
+fn category_item(name: &str, group: u8, icon: u8) -> Result<Item> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(BookError::EmptyName);
+    }
+    Ok(Item::new(name)
+        .with_group(Group::from_u8(group))
+        .with_look(icon, 0))
+}
+
+fn usize_index(index: u64) -> Result<usize> {
+    usize::try_from(index).map_err(|_| BookError::NotFound)
+}
+
+/// Money that comes in or goes out, as the list shows it: `1200` becomes
+/// `+$12.00` and `-1200` becomes `$12.00`.
+fn flow_text(currency: Currency, cents: i64) -> String {
+    let abs = currency.format(cents.saturating_abs());
+    if cents > 0 { format!("+{abs}") } else { abs }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_gains_carry_a_sign() {
+        let mxn = Currency::get(0);
+        assert_eq!(flow_text(mxn, 120_000), "+$1,200.00");
+        assert_eq!(flow_text(mxn, -35_050), "$350.50");
+        assert_eq!(flow_text(mxn, 0), "$0.00");
+        assert_eq!(flow_text(Currency::get(2), 120_000), "+1.200,00 €");
+    }
+}

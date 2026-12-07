@@ -1,0 +1,118 @@
+//! A whole session through the API Swift uses: first launch, movements,
+//! wallets, categories, currency, and reopening.
+
+use tally_ffi::{Book, BookError, Day, DefaultCategory, Defaults, MoveKind, MovementInput, Period};
+
+fn defaults() -> Defaults {
+    Defaults {
+        wallet_name: "Cash".into(),
+        wallet_icon: 4,
+        wallet_color: 4,
+        categories: vec![
+            DefaultCategory {
+                name: "Other".into(),
+                group: 0,
+                icon: 0,
+            },
+            DefaultCategory {
+                name: "Salary".into(),
+                group: 10, // Income
+                icon: 29,
+            },
+            DefaultCategory {
+                name: "Rent".into(),
+                group: 1, // Housing
+                icon: 5,
+            },
+        ],
+        group_colors: vec![10, 11, 6, 2, 9, 1, 8, 3, 5, 12, 13, 4],
+        starting_balance_name: "Starting balance".into(),
+    }
+}
+
+fn input(kind: MoveKind, cents: i64, date: Day) -> MovementInput {
+    MovementInput {
+        kind,
+        amount_cents: cents,
+        name: String::new(),
+        category: None,
+        from: 0,
+        to: None,
+        date,
+    }
+}
+
+#[test]
+fn a_whole_session() {
+    let dir = std::env::temp_dir().join(format!("tally-ffi-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    let today = t.today();
+
+    // First launch: one wallet, categories with "Other" last, all groups.
+    assert_eq!(t.wallets().len(), 1);
+    let cats: Vec<String> = t.categories().into_iter().map(|c| c.name).collect();
+    assert_eq!(cats, ["Rent", "Salary", "Other"]);
+    assert_eq!(t.groups().len(), 12);
+
+    let bank = t.add_wallet(" Bank ".into(), 3, 1, 50_000).unwrap();
+    assert_eq!(t.balance(), 50_000);
+
+    let mut pay = input(MoveKind::Income, 120_000, today);
+    pay.name = "Payroll".into();
+    pay.category = Some(1);
+    pay.from = bank;
+    let i = t.add_movement(pay).unwrap();
+
+    let mut out = input(MoveKind::Transfer, 10_000, today);
+    out.from = bank;
+    assert_eq!(t.add_movement(out.clone()), Err(BookError::SameWallet));
+    out.to = Some(0);
+    t.add_movement(out).unwrap();
+    assert_eq!(
+        t.add_movement(input(MoveKind::Expense, 0, today)),
+        Err(BookError::InvalidAmount)
+    );
+
+    assert_eq!(t.balance(), 170_000);
+    let days = t.days(Period::Day, today);
+    assert_eq!(days.len(), 1);
+    // Starting balance and payroll; the transfer adds nothing.
+    assert_eq!(days[0].total_cents, 170_000);
+    assert_eq!(days[0].total_text, "+$1,700.00");
+    let first = &days[0].movements[0];
+    assert_eq!(first.kind, MoveKind::Transfer);
+    assert_eq!(first.amount_text, "$100.00");
+    assert_eq!(first.to.as_ref().map(|w| w.name.as_str()), Some("Cash"));
+
+    // Editing keeps the name slot; moving it to yesterday leaves today.
+    let mut edit = t.movement_input(i).unwrap();
+    assert_eq!(edit.name, "Payroll");
+    edit.name = "Salary".into();
+    edit.date = t.shift_period(Period::Day, today, -1);
+    t.update_movement(i, edit).unwrap();
+    assert_eq!(t.days(Period::Day, today)[0].movements.len(), 2);
+    let week = t.days(Period::LastDays { days: 2 }, today);
+    assert_eq!(week.len(), 2);
+    assert_eq!(week[1].movements[0].name, "Salary");
+
+    t.delete_movement(i).unwrap();
+    assert_eq!(t.delete_movement(i), Err(BookError::NotFound));
+    assert_eq!(t.balance(), 50_000);
+
+    assert_eq!(t.archive_category(0), Err(BookError::LockedCategory));
+    t.archive_wallet(bank).unwrap();
+    assert_eq!(t.archive_wallet(0), Err(BookError::LastWallet));
+
+    t.set_currency(2).unwrap();
+    assert_eq!(t.format_money(-123_000), "-1.230,00 €");
+    drop(t);
+
+    // Everything is still there after reopening.
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    assert_eq!(t.wallets().len(), 1);
+    assert_eq!(t.currency_index(), 2);
+    assert_eq!(t.balance(), 50_000);
+    drop(t);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

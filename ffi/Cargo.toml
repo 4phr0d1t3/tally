@@ -1,0 +1,22 @@
+[package]
+name = "tally-ffi"
+description = "The Rust side of the iPhone app: the core plus the logic the screens need, exposed to Swift with UniFFI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "tally_ffi"
+# staticlib: linked into the iPhone app. lib: for tests and examples.
+crate-type = ["staticlib", "lib"]
+
+[[bin]]
+# Writes the Swift bindings: see ios/build-rust.sh.
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+
+[dependencies]
+tally-core = { path = "../core" }
+# Local time zone for "which day is this movement on".
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+uniffi = { version = "0.33", features = ["cli"] }

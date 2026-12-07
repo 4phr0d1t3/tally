@@ -1,12 +1,11 @@
 # XcodeGen spec for the iPhone app: `xcodegen generate --spec ios/project.yml`
-# writes ios/Tally.xcodeproj (not kept in git). Rust is built before Xcode
-# runs (see .github/workflows/ios.yml); Xcode only copies the binary in, adds
-# the icon and privacy manifest, signs and archives.
+# writes ios/Tally.xcodeproj (not kept in git). Run ios/build-rust.sh first:
+# it builds the Rust library and writes ios/Generated, which this project uses.
 name: Tally
 
 options:
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "17.0"
 
 settings:
   base:
@@ -17,33 +16,32 @@ settings:
     INFOPLIST_FILE: Info.plist
     TARGETED_DEVICE_FAMILY: "1"
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-    # The copy script reads target/, outside the project folder.
-    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    SWIFT_VERSION: "5.0"
 
 targets:
   Tally:
     type: application
     platform: iOS
-    # Signing for the App Store, with the certificate and profile installed
-    # by the workflow. At the target level: XcodeGen's presets for an
-    # application set a development identity there, which would override
-    # these if they were project settings.
     settings:
       base:
+        # Signing for the App Store, with the certificate and profile
+        # installed by the workflow. At the target level: XcodeGen's presets
+        # for an application set a development identity there, which would
+        # override these if they were project settings.
         CODE_SIGN_STYLE: Manual
         DEVELOPMENT_TEAM: 3F58P9B34B
         CODE_SIGN_IDENTITY: Apple Distribution
         "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Distribution
         PROVISIONING_PROFILE_SPECIFIER: Tally App Store
+        # The Rust library: its C header (module tally_ffiFFI) and the
+        # library itself. CoreFoundation gives Rust the local time zone.
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Generated
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/../target/aarch64-apple-ios/release
+        OTHER_LDFLAGS: -ltally_ffi -framework CoreFoundation
     sources:
+      - path: Sources
+      - path: Generated/tally_ffi.swift
       - path: Assets.xcassets
       - path: PrivacyInfo.xcprivacy
         buildPhase: resources
-    postCompileScripts:
-      - name: Copy the Rust binary
-        script: |
-          set -eu
-          cp "$SRCROOT/../target/aarch64-apple-ios/release/tally" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"
-        outputFiles:
-          - $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)
     scheme: {}
