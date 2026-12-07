@@ -36,6 +36,23 @@ struct SettingsView: View {
                     Text(Self.day(7)).tag(WeekStart.saturday)
                 }
                 Section {
+                    CategoryField(
+                        title: "Expense",
+                        selection: Binding(
+                            get: { store.defaultExpense },
+                            set: { store.setDefaultCategory(.expense, $0) }))
+                    .fullSeparator()
+                    CategoryField(
+                        title: "Income",
+                        selection: Binding(
+                            get: { store.defaultIncome },
+                            set: { store.setDefaultCategory(.income, $0) }))
+                } header: {
+                    Text("Default category")
+                } footer: {
+                    Text("New movements start with it.")
+                }
+                Section {
                     NavigationLink("Categories", value: Page.categories)
                     NavigationLink("Types", value: Page.types)
                 } footer: {
@@ -58,10 +75,13 @@ struct CategoriesView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
 
+    @State private var search = ""
+
     var body: some View {
+        let sections = store.categoryGroups(matching: search)
         List {
-            ForEach(store.categoryGroups, id: \.group) { section in
-                Section(store.groupName(section.group)) {
+            ForEach(sections, id: \.group) { section in
+                Section {
                     ForEach(section.categories, id: \.index) { c in
                         Button {
                             nav.sheet = .editCategory(c)
@@ -73,12 +93,46 @@ struct CategoriesView: View {
                         }
                         .tint(.primary)
                     }
+                } header: {
+                    TypeHeader(group: section.group)
                 }
             }
         }
+        .overlay {
+            if sections.isEmpty && !search.isEmpty { ContentUnavailableView.search(text: search) }
+        }
+        .searchable(text: $search)
         .navigationTitle("Categories")
         .navigationBarBackButtonHidden(nav.rail)
         .toolbar { PlusItem(nav: nav, sheet: .newCategory) }
+    }
+}
+
+/// A type's name and color over its categories; a tap edits the type.
+struct TypeHeader: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+    let group: UInt8
+
+    var body: some View {
+        Button {
+            if let info = store.groups.first(where: { $0.index == group }) {
+                nav.sheet = .editGroup(info)
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(store.groupColor(group))
+                    .frame(width: 10, height: 10)
+                Text(store.groupName(group))
+                Spacer()
+                Image(systemName: "pencil")
+                    .foregroundStyle(.tint)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text("Edit type"))
     }
 }
 

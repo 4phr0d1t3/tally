@@ -14,8 +14,13 @@ final class Store {
     private(set) var categories: [CategoryInfo] = []
     private(set) var groups: [GroupInfo] = []
     private(set) var balanceText = ""
+    /// Every wallet added up, and split into money, debt and savings.
+    private(set) var totals: Totals?
     private(set) var currencyIndex: UInt8 = 0
     private(set) var weekStart: WeekStart = .monday
+    /// The categories new expenses and new income start with.
+    private(set) var defaultExpense: UInt16 = 0
+    private(set) var defaultIncome: UInt16 = 0
     let currencies: [CurrencyInfo]
 
     /// Opens the data in Application Support/Tally, creating it on first
@@ -34,8 +39,11 @@ final class Store {
         categories = book.categories()
         groups = book.groups()
         balanceText = book.balanceText()
+        totals = book.totals()
         currencyIndex = book.currencyIndex()
         weekStart = book.weekStart()
+        defaultExpense = book.defaultCategory(kind: .expense) ?? 0
+        defaultIncome = book.defaultCategory(kind: .income) ?? 0
     }
 
     // MARK: Period
@@ -86,6 +94,10 @@ final class Store {
         reload()
     }
 
+    func setDefaultCategory(_ kind: MoveKind, _ category: UInt16) {
+        run { try $0.setDefaultCategory(kind: kind, category: category) }
+    }
+
     func setWeekStart(_ start: WeekStart) {
         try? book.setWeekStart(start: start)
         reload()
@@ -106,9 +118,19 @@ final class Store {
 
     /// The categories split by type, in the order `categories` has them
     /// (by type, "Other" last).
-    var categoryGroups: [CategorySection] {
+    var categoryGroups: [CategorySection] { categoryGroups(matching: "") }
+
+    /// As `categoryGroups`, only the categories whose name, or their type's,
+    /// has `search` in it (ignoring case and accents).
+    func categoryGroups(matching search: String) -> [CategorySection] {
+        let search = search.trimmingCharacters(in: .whitespaces)
         var sections: [CategorySection] = []
         for c in categories {
+            if !search.isEmpty,
+               !c.name.localizedStandardContains(search),
+               !groupName(c.group).localizedStandardContains(search) {
+                continue
+            }
             if sections.last?.group == c.group {
                 sections[sections.count - 1].categories.append(c)
             } else {

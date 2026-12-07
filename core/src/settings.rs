@@ -2,13 +2,16 @@
 //!
 //! Slot layout:
 //!
-//! | bytes | field      | type                                |
-//! |-------|------------|-------------------------------------|
-//! | 0     | currency   | u8, index into `money::CURRENCIES`  |
-//! | 1     | week start | u8: 0 Monday, 1 Sunday, 2 Saturday  |
-//! | 2..32 | reserved   | zero                                |
+//! | bytes | field            | type                                  |
+//! |-------|------------------|---------------------------------------|
+//! | 0     | currency         | u8, index into `money::CURRENCIES`    |
+//! | 1     | week start       | u8: 0 Monday, 1 Sunday, 2 Saturday    |
+//! | 2..4  | expense category | u16, the one new expenses start with  |
+//! | 4..6  | income category  | u16, the one new income starts with   |
+//! | 6..32 | reserved         | zero                                  |
 //!
-//! Week start was a reserved byte before, so older files read as Monday.
+//! These were reserved bytes before, so older files read as Monday and
+//! category 0 ("Other") for both.
 
 use std::io;
 use std::path::Path;
@@ -27,6 +30,8 @@ pub struct Settings {
 
 const CURRENCY: usize = 0;
 const WEEK_START: usize = 1;
+const EXPENSE_CATEGORY: usize = 2;
+const INCOME_CATEGORY: usize = 4;
 
 impl Settings {
     /// Opens the settings file at `path`, creating it with the defaults if it
@@ -69,10 +74,37 @@ impl Settings {
         self.set(WEEK_START, value)
     }
 
-    /// Rewrites the whole slot, so the other preferences stay.
+    /// The category new movements start with: of income if `income`,
+    /// else of expenses.
+    #[must_use]
+    pub fn default_category(&self, income: bool) -> u16 {
+        let at = if income {
+            INCOME_CATEGORY
+        } else {
+            EXPENSE_CATEGORY
+        };
+        u16::from_le_bytes([self.slot[at], self.slot[at + 1]])
+    }
+
+    /// # Errors
+    /// I/O failures; on error nothing changes in memory.
+    pub fn set_default_category(&mut self, income: bool, category: u16) -> io::Result<()> {
+        let at = if income {
+            INCOME_CATEGORY
+        } else {
+            EXPENSE_CATEGORY
+        };
+        self.write(at, &category.to_le_bytes())
+    }
+
     fn set(&mut self, byte: usize, value: u8) -> io::Result<()> {
+        self.write(byte, &[value])
+    }
+
+    /// Rewrites the whole slot, so the other preferences stay.
+    fn write(&mut self, at: usize, bytes: &[u8]) -> io::Result<()> {
         let mut slot = self.slot;
-        slot[byte] = value;
+        slot[at..at + bytes.len()].copy_from_slice(bytes);
         self.store.write_at(0, &slot)?;
         self.slot = slot;
         Ok(())
@@ -91,10 +123,20 @@ mod tests {
         let path = dir.join("settings.tly");
         let mut s = Settings::open(&path).unwrap();
         assert_eq!((s.currency_index(), s.week_start()), (0, 0));
+        assert_eq!(
+            (s.default_category(false), s.default_category(true)),
+            (0, 0)
+        );
         s.set_currency(2).unwrap();
         s.set_week_start(1).unwrap();
+        s.set_default_category(false, 300).unwrap();
+        s.set_default_category(true, 7).unwrap();
         let s = Settings::open(&path).unwrap();
         assert_eq!((s.currency_index(), s.week_start()), (2, 1));
+        assert_eq!(
+            (s.default_category(false), s.default_category(true)),
+            (300, 7)
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -10,17 +10,7 @@ struct WalletsView: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Total balance")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        // Numbers go on the right, as everywhere in the app.
-                        Text(store.balanceText)
-                            .font(.largeTitle.bold())
-                            .monospacedDigit()
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                    .padding(.vertical, 4)
+                    TotalsPager()
                 }
                 Section {
                     ForEach(store.wallets, id: \.index) { wallet in
@@ -29,7 +19,14 @@ struct WalletsView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Badge(icon: wallet.icon, color: Look.color(wallet.color))
-                                Text(wallet.name)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(wallet.name)
+                                    if wallet.savings {
+                                        Text("Savings")
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
                                 Spacer()
                                 Text(wallet.balanceText)
                                     .foregroundStyle(wallet.balanceCents < 0 ? Color.red : Color.primary)
@@ -46,6 +43,62 @@ struct WalletsView: View {
                 ToolbarItem(placement: .topBarLeading) { EditButton() }
                 PlusItem(nav: nav, sheet: .newWallet)
             }
+        }
+    }
+}
+
+/// The wallets added up, a page per total: every wallet, the money in
+/// spending wallets, their debt, and savings. Swipe sideways; the dots say
+/// which page it is.
+struct TotalsPager: View {
+    @Environment(Store.self) private var store
+    @State private var page = 0
+
+    private struct Page {
+        let title: LocalizedStringKey
+        let money: Money
+    }
+
+    var body: some View {
+        if let t = store.totals {
+            let pages = [
+                Page(title: "Total balance", money: t.all),
+                Page(title: "In your favor", money: t.positive),
+                Page(title: "Debt", money: t.debt),
+                Page(title: "Savings", money: t.savings),
+            ]
+            VStack(spacing: 10) {
+                TabView(selection: $page) {
+                    ForEach(pages.indices, id: \.self) { i in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(pages[i].title)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            // Numbers go on the right, as everywhere in the app.
+                            Text(pages[i].money.text)
+                                .font(.largeTitle.bold())
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
+                                .foregroundStyle(pages[i].money.cents < 0 ? Color.red : Color.primary)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        .tag(i)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(height: 80)
+                HStack(spacing: 7) {
+                    ForEach(pages.indices, id: \.self) { i in
+                        Circle()
+                            .fill(i == page ? Color.primary : Color.secondary.opacity(0.4))
+                            .frame(width: 7, height: 7)
+                    }
+                }
+                .animation(.snappy, value: page)
+                .accessibilityHidden(true)
+            }
+            .padding(.vertical, 4)
         }
     }
 }

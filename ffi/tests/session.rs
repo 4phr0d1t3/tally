@@ -57,7 +57,7 @@ fn a_whole_session() {
     assert_eq!(cats, ["Rent", "Salary", "Other"]);
     assert_eq!(t.groups().len(), 12);
 
-    let bank = t.add_wallet(" Bank ".into(), 3, 1, 50_000).unwrap();
+    let bank = t.add_wallet(" Bank ".into(), 3, 1, false, 50_000).unwrap();
     assert_eq!(t.balance(), 50_000);
 
     let mut pay = input(MoveKind::Income, 120_000, today);
@@ -107,13 +107,32 @@ fn a_whole_session() {
     assert_eq!(t.archive_wallet(0), Err(BookError::LastWallet));
 
     // A new wallet goes last; reordering sticks.
-    let card = t.add_wallet("Card".into(), 2, 1, 0).unwrap();
+    let card = t.add_wallet("Card".into(), 2, 1, false, -30_000).unwrap();
+    let piggy = t.add_wallet("Piggy".into(), 8, 6, true, 20_000).unwrap();
+    let totals = t.totals();
+    // Bank is archived, and its 50,000 still count.
+    assert_eq!(totals.positive.cents, 50_000);
+    assert_eq!(totals.debt.cents, -30_000);
+    assert_eq!(totals.savings.cents, 20_000);
+    assert_eq!(totals.all.cents, 40_000);
+    assert!(t.wallets().iter().any(|w| w.index == piggy && w.savings));
+    t.archive_wallet(piggy).unwrap();
     let names = |t: &Book| t.wallets().into_iter().map(|w| w.name).collect::<Vec<_>>();
     assert_eq!(names(&t), ["Cash", "Card"]);
     t.reorder_wallets(vec![card, 0]).unwrap();
     assert_eq!(names(&t), ["Card", "Cash"]);
-    t.update_wallet(card, "Visa".into(), 2, 1).unwrap();
+    t.update_wallet(card, "Visa".into(), 2, 1, false).unwrap();
     assert_eq!(names(&t), ["Visa", "Cash"]);
+
+    assert_eq!(t.default_category(MoveKind::Income), Some(0));
+    t.set_default_category(MoveKind::Income, 1).unwrap();
+    assert_eq!(t.default_category(MoveKind::Income), Some(1));
+    assert_eq!(t.default_category(MoveKind::Expense), Some(0));
+    assert_eq!(t.default_category(MoveKind::Transfer), None);
+    // An archived default falls back to "Other".
+    t.set_default_category(MoveKind::Expense, 2).unwrap();
+    t.archive_category(2).unwrap();
+    assert_eq!(t.default_category(MoveKind::Expense), Some(0));
 
     assert_eq!(t.week_start(), WeekStart::Monday);
     t.set_week_start(WeekStart::Sunday).unwrap();
@@ -127,7 +146,9 @@ fn a_whole_session() {
     assert_eq!(names(&t), ["Visa", "Cash"]);
     assert_eq!(t.currency_index(), 2);
     assert_eq!(t.week_start(), WeekStart::Sunday);
-    assert_eq!(t.balance(), 50_000);
+    // Bank 50,000, the card's -30,000 debt and 20,000 in savings.
+    assert_eq!(t.balance(), 40_000);
+    assert_eq!(t.totals().all.cents, 40_000);
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();
 }

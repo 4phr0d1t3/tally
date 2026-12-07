@@ -11,8 +11,8 @@ use tally_core::{Catalog, Group, Item, Kind, Ledger, Names, Record, Settings};
 use crate::dates::{from_day, local_date, now, timestamp_on, to_day, today};
 use crate::error::{BookError, Result};
 use crate::model::{
-    CategoryInfo, CurrencyInfo, Day, DayGroup, Defaults, GroupInfo, MoveKind, Movement,
-    MovementInput, WalletInfo, WeekStart, move_kind,
+    CategoryInfo, CurrencyInfo, Day, DayGroup, Defaults, GroupInfo, Money, MoveKind, Movement,
+    MovementInput, Totals, WalletInfo, WeekStart, move_kind,
 };
 use crate::period::{self, Period};
 
@@ -146,6 +146,33 @@ impl Book {
         s.settings.currency().format(s.ledger.balance())
     }
 
+    /// Every wallet added up, and split into money, debt and savings.
+    pub fn totals(&self) -> Totals {
+        let s = self.lock();
+        let (mut positive, mut debt, mut savings) = (0i64, 0i64, 0i64);
+        for (index, w) in (0..=u16::MAX).zip(s.wallets.all()) {
+            let balance = s.ledger.wallet_balance(index);
+            if w.is_savings() {
+                savings += balance;
+            } else if balance > 0 {
+                positive += balance;
+            } else {
+                debt += balance;
+            }
+        }
+        let currency = s.settings.currency();
+        let money = |cents: i64| Money {
+            cents,
+            text: currency.format(cents),
+        };
+        Totals {
+            all: money(positive + debt + savings),
+            positive: money(positive),
+            debt: money(debt),
+            savings: money(savings),
+        }
+    }
+
     /// Wallets that are not archived, in the order the user gave them.
     pub fn wallets(&self) -> Vec<WalletInfo> {
         let s = self.lock();
@@ -170,6 +197,37 @@ impl Book {
             }
         }
         Ok(())
+    }
+
+    /// The category new movements of `kind` start with: one that is not
+    /// archived, or "Other". Transfers have none.
+    pub fn default_category(&self, kind: MoveKind) -> Option<u16> {
+        let s = self.lock();
+        let income = match kind {
+            MoveKind::Transfer => return None,
+            MoveKind::Income => true,
+            MoveKind::Expense => false,
+        };
+        let c = s.settings.default_category(income);
+        Some(
+            s.categories
+                .get(c)
+                .filter(|item| !item.is_archived())
+                .map_or(0, |_| c),
+        )
+    }
+
+    /// # Errors
+    /// `NotFound` for an unknown category or a transfer, or I/O failures.
+    pub fn set_default_category(&self, kind: MoveKind, category: u16) -> Result<()> {
+        let mut s = self.lock();
+        let income = match kind {
+            MoveKind::Transfer => return Err(BookError::NotFound),
+            MoveKind::Income => true,
+            MoveKind::Expense => false,
+        };
+        s.categories.get(category).ok_or(BookError::NotFound)?;
+        Ok(s.settings.set_default_category(income, category)?)
     }
 
     pub fn week_start(&self) -> WeekStart {
@@ -310,6 +368,7 @@ impl Book {
         name: String,
         icon: u8,
         color: u8,
+        savings: bool,
         starting_cents: i64,
     ) -> Result<u16> {
         let mut s = self.lock();
@@ -318,7 +377,7 @@ impl Book {
             return Err(BookError::EmptyName);
         }
         // Last in the list.
-        let mut item = Item::new(name).with_look(icon, color);
+        let mut item = Item::new(name).with_look(icon, color).with_savings(savings);
         item.order = s
             .wallets
             .active()
@@ -344,7 +403,14 @@ impl Book {
 
     /// # Errors
     /// `EmptyName`, `NotFound`, or I/O failures.
-    pub fn update_wallet(&self, index: u16, name: String, icon: u8, color: u8) -> Result<()> {
+    pub fn update_wallet(
+        &self,
+        index: u16,
+        name: String,
+        icon: u8,
+        color: u8,
+        savings: bool,
+    ) -> Result<()> {
         let mut s = self.lock();
         let name = name.trim();
         if name.is_empty() {
@@ -355,6 +421,7 @@ impl Book {
         let mut item = Item::new(name).with_look(icon, color);
         item.flags = flags;
         item.order = order;
+        let item = item.with_savings(savings);
         Ok(s.wallets.update(index, item)?)
     }
 
@@ -488,6 +555,7 @@ impl State {
             balance_cents: balance,
             balance_text: currency.format(balance),
             archived: w.is_some_and(Item::is_archived),
+            savings: w.is_some_and(Item::is_savings),
         }
     }
 

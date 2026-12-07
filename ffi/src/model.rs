@@ -110,6 +110,29 @@ pub struct WalletInfo {
     pub balance_cents: i64,
     pub balance_text: String,
     pub archived: bool,
+    /// Money put aside, rather than for spending.
+    pub savings: bool,
+}
+
+/// An amount of money, and how the app writes it.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Money {
+    pub cents: i64,
+    pub text: String,
+}
+
+/// The wallets added up, archived ones included (their money is still
+/// there).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Totals {
+    /// Every wallet.
+    pub all: Money,
+    /// Spending wallets with money in them.
+    pub positive: Money,
+    /// Spending wallets below zero: negative.
+    pub debt: Money,
+    /// Savings wallets.
+    pub savings: Money,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]

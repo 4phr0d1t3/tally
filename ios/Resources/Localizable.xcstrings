@@ -262,6 +262,26 @@
         }
       }
     },
+    "Debt": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deuda"
+          }
+        }
+      }
+    },
+    "Default category": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Categoría por defecto"
+          }
+        }
+      }
+    },
     "Delete": {
       "localizations": {
         "es": {
@@ -318,6 +338,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Listo"
+          }
+        }
+      }
+    },
+    "Edit type": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar tipo"
           }
         }
       }
@@ -488,6 +518,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ícono"
+          }
+        }
+      }
+    },
+    "In your favor": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A favor"
           }
         }
       }
@@ -702,6 +742,16 @@
         }
       }
     },
+    "New movements start with it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los movimientos nuevos empiezan con ella."
+          }
+        }
+      }
+    },
     "New wallet": {
       "localizations": {
         "es": {
@@ -892,6 +942,16 @@
         }
       }
     },
+    "Spending": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para gastar"
+          }
+        }
+      }
+    },
     "Starting balance": {
       "localizations": {
         "es": {
@@ -1018,6 +1078,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cartera"
+          }
+        }
+      }
+    },
+    "Wallet type": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipo de cartera"
           }
         }
       }

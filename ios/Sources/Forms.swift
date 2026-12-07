@@ -23,6 +23,9 @@ struct MovementForm: View {
     @State private var loaded = false
     @State private var error: String?
     @State private var confirmDelete = false
+    /// Picked by hand: changing the kind no longer swaps it for that kind's
+    /// default.
+    @State private var categoryPicked = false
     @FocusState private var focus: FormField?
 
     var body: some View {
@@ -40,22 +43,11 @@ struct MovementForm: View {
                     WalletPicker(title: "From", selection: $from)
                     WalletPicker(title: "To", selection: $to)
                 } else {
-                    Picker("Category", selection: $category) {
-                        // A section per type, as in Settings.
-                        ForEach(store.categoryGroups, id: \.group) { section in
-                            Section(store.groupName(section.group)) {
-                                ForEach(section.categories, id: \.index) { c in
-                                    Label {
-                                        Text(c.name)
-                                    } icon: {
-                                        Badge(icon: c.icon, color: store.groupColor(c.group), size: 28)
-                                    }
-                                    .tag(c.index)
-                                }
-                            }
-                        }
-                    }
-                    .pickerStyle(.navigationLink)
+                    CategoryField(
+                        title: "Category",
+                        selection: Binding(
+                            get: { category },
+                            set: { category = $0; categoryPicked = true }))
                     .fullSeparator()
                     WalletPicker(title: "Wallet", selection: $from)
                 }
@@ -78,6 +70,11 @@ struct MovementForm: View {
         }
         .errorAlert($error)
         .onAppear(perform: load)
+        .onChange(of: kind) { _, new in
+            if editing == nil && !categoryPicked, let c = store.book.defaultCategory(kind: new) {
+                category = c
+            }
+        }
     }
 
     private func load() {
@@ -94,6 +91,7 @@ struct MovementForm: View {
             to = m.to ?? to
             date = m.date.date
         } else {
+            category = store.book.defaultCategory(kind: kind) ?? 0
             focus = .amount
         }
     }
@@ -132,6 +130,7 @@ struct WalletForm: View {
     @State private var name = ""
     @State private var icon: UInt8 = 1
     @State private var color: UInt8 = 6
+    @State private var savings = false
     @State private var cents: Int64 = 0
     @State private var debt = false
     @State private var loaded = false
@@ -148,6 +147,10 @@ struct WalletForm: View {
                         .font(.title3)
                         .focused($focus, equals: .name)
                         .submitLabel(.done)
+                }
+                Picker("Wallet type", selection: $savings) {
+                    Text("Spending").tag(false)
+                    Text("Savings").tag(true)
                 }
             }
             if editing == nil {
@@ -187,6 +190,7 @@ struct WalletForm: View {
                 name = w.name
                 icon = w.icon
                 color = w.color
+                savings = w.savings
             }
         }
     }
@@ -194,9 +198,11 @@ struct WalletForm: View {
     private func save() {
         error = store.run { book in
             if let w = editing {
-                try book.updateWallet(index: w.index, name: name, icon: icon, color: color)
+                try book.updateWallet(index: w.index, name: name, icon: icon, color: color, savings: savings)
             } else {
-                _ = try book.addWallet(name: name, icon: icon, color: color, startingCents: debt ? -cents : cents)
+                _ = try book.addWallet(
+                    name: name, icon: icon, color: color, savings: savings,
+                    startingCents: debt ? -cents : cents)
             }
         }
         if error == nil { dismiss() }
@@ -378,19 +384,26 @@ struct MoneyField: View {
 
     var body: some View {
         let currency = store.currency
+        // On the right, as every number in the app; the symbol stays next
+        // to it. The whole row puts the keyboard on the field.
         HStack(spacing: 4) {
+            Spacer(minLength: 0)
             if !currency.prefix.isEmpty {
                 Text(currency.prefix.trimmingCharacters(in: .whitespaces))
                     .foregroundStyle(large ? .primary : .secondary)
             }
             TextField(store.book.formatNumber(cents: 0), text: $text)
                 .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .fixedSize()
                 .focused(focus, equals: .amount)
             if !currency.suffix.isEmpty {
                 Text(currency.suffix.trimmingCharacters(in: .whitespaces))
                     .foregroundStyle(large ? .primary : .secondary)
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { focus.wrappedValue = .amount }
         .font(large ? .largeTitle.bold() : .title2.weight(.semibold))
         .padding(.vertical, large ? 6 : 0)
         .monospacedDigit()
@@ -414,10 +427,14 @@ struct MoneyField: View {
 }
 
 /// Income, expense or transfer, as arrows in their colors: up and green,
-/// down and red, sideways and blue.
+/// down and red, right and blue.
+///
+/// Only the switch animates: its capsule slides by itself, and the form
+/// changes its rows at once (both moving together stuttered).
 struct KindSwitch: View {
     @Binding var kind: MoveKind
-    @Namespace private var selection
+    /// What the capsule shows; it follows `kind` with an animation.
+    @State private var shown: MoveKind?
 
     private struct Option {
         let kind: MoveKind
@@ -433,23 +450,22 @@ struct KindSwitch: View {
     ]
 
     var body: some View {
-        HStack(spacing: 4) {
+        let current = shown ?? kind
+        let index = Self.options.firstIndex { $0.kind == current } ?? 0
+        let color = Self.options[index].color
+        HStack(spacing: 0) {
             ForEach(Self.options.indices, id: \.self) { i in
                 let option = Self.options[i]
-                let on = kind == option.kind
+                let on = current == option.kind
                 Button {
-                    withAnimation(.snappy) { kind = option.kind }
+                    withAnimation(.snappy(duration: 0.25)) { shown = option.kind }
+                    var now = Transaction()
+                    now.disablesAnimations = true
+                    withTransaction(now) { kind = option.kind }
                 } label: {
                     Glyph(name: option.icon, size: 36)
                         .foregroundStyle(on ? Color.white : option.color)
                         .frame(maxWidth: .infinity, minHeight: 36)
-                        .background {
-                            if on {
-                                Capsule()
-                                    .fill(option.color)
-                                    .matchedGeometryEffect(id: "selection", in: selection)
-                            }
-                        }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -457,9 +473,19 @@ struct KindSwitch: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .background(alignment: .leading) {
+            GeometryReader { g in
+                let width = g.size.width / CGFloat(Self.options.count)
+                Capsule()
+                    .fill(color)
+                    .frame(width: width)
+                    .offset(x: width * CGFloat(index))
+            }
+        }
         .padding(3)
         .background(Color(.tertiarySystemFill), in: Capsule())
         .padding(.vertical, 4)
+        .onChange(of: kind) { _, new in shown = new }
     }
 }
 
@@ -468,6 +494,72 @@ extension View {
     /// rows that are only text (a row with an icon starts it at its text).
     func fullSeparator() -> some View {
         alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }
+    }
+}
+
+/// A row that shows a category and opens `CategoryChoice` to pick another.
+struct CategoryField: View {
+    @Environment(Store.self) private var store
+    let title: LocalizedStringKey
+    @Binding var selection: UInt16
+
+    var body: some View {
+        NavigationLink {
+            CategoryChoice(title: title, selection: $selection)
+        } label: {
+            LabeledContent(title) {
+                if let c = store.categories.first(where: { $0.index == selection }) {
+                    HStack(spacing: 8) {
+                        Badge(icon: c.icon, color: store.groupColor(c.group), size: 28)
+                        Text(c.name)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The categories by type, with a search field; a tap picks one and goes
+/// back.
+struct CategoryChoice: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let title: LocalizedStringKey
+    @Binding var selection: UInt16
+    @State private var search = ""
+
+    var body: some View {
+        let sections = store.categoryGroups(matching: search)
+        List {
+            ForEach(sections, id: \.group) { section in
+                Section(store.groupName(section.group)) {
+                    ForEach(section.categories, id: \.index) { c in
+                        Button {
+                            selection = c.index
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Badge(icon: c.icon, color: store.groupColor(c.group))
+                                Text(c.name)
+                                Spacer()
+                                if c.index == selection {
+                                    Image(systemName: "checkmark")
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                        .tint(.primary)
+                    }
+                }
+            }
+        }
+        .overlay {
+            if sections.isEmpty { ContentUnavailableView.search(text: search) }
+        }
+        .searchable(text: $search)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

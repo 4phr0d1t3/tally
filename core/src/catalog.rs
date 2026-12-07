@@ -35,6 +35,8 @@ const VERSION: u16 = 1;
 pub const NAME_MAX: usize = 24;
 
 const FLAG_ARCHIVED: u8 = 1;
+/// Wallets only: money put aside, not for spending.
+const FLAG_SAVINGS: u8 = 2;
 
 /// Kind of a category, for insights. Fixed so reports stay comparable over
 /// time; the byte value is stored, so never reorder.
@@ -130,6 +132,22 @@ impl Item {
     #[must_use]
     pub fn is_archived(&self) -> bool {
         self.flags & FLAG_ARCHIVED != 0
+    }
+
+    /// Wallets only: money put aside rather than for spending.
+    #[must_use]
+    pub fn is_savings(&self) -> bool {
+        self.flags & FLAG_SAVINGS != 0
+    }
+
+    #[must_use]
+    pub fn with_savings(mut self, savings: bool) -> Self {
+        if savings {
+            self.flags |= FLAG_SAVINGS;
+        } else {
+            self.flags &= !FLAG_SAVINGS;
+        }
+        self
     }
 
     /// Returns a copy marked as archived: hidden, but its movements still count.
@@ -344,6 +362,15 @@ mod tests {
                 .order,
             0
         );
+    }
+
+    #[test]
+    fn savings_and_archived_are_separate_flags() {
+        let item = Item::new("Piggy").with_savings(true).archived();
+        let back = Item::from_bytes(&item.to_bytes()).unwrap();
+        assert!(back.is_savings() && back.is_archived());
+        let back = back.with_savings(false);
+        assert!(!back.is_savings() && back.is_archived());
     }
 
     #[test]
