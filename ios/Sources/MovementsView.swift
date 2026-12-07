@@ -1,15 +1,23 @@
 import SwiftUI
 
-/// The movements of a period, by day, newest first.
+/// The movements of a period, by day, newest first. Tap one to edit it.
 struct MovementsView: View {
     @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
 
     var body: some View {
         NavigationStack {
             List {
                 ForEach(store.days, id: \.date) { day in
                     Section {
-                        ForEach(day.movements, id: \.index) { MovementRow(movement: $0) }
+                        ForEach(day.movements, id: \.index) { m in
+                            Button {
+                                nav.sheet = .editMovement(m.index)
+                            } label: {
+                                MovementRow(movement: m)
+                            }
+                            .tint(.primary)
+                        }
                     } header: {
                         DayHeader(day: day)
                     }
@@ -24,14 +32,17 @@ struct MovementsView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { PeriodBar(store: store) }
+            .toolbar {
+                ToolbarItem(placement: .principal) { PeriodControl() }
+                PlusItem(nav: nav, sheet: .newMovement)
+            }
         }
     }
 }
 
 /// Previous, the period's name (tap to pick another), next.
-struct PeriodBar: ToolbarContent {
-    let store: Store
+struct PeriodControl: View {
+    @Environment(Store.self) private var store
 
     private static let choices: [(LocalizedStringKey, Period)] = [
         ("Day", .day),
@@ -43,12 +54,11 @@ struct PeriodBar: ToolbarContent {
         ("All", .all),
     ]
 
-    var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
+    var body: some View {
+        HStack(spacing: 8) {
             Button("Previous", systemImage: "chevron.left") { store.shift(-1) }
+                .labelStyle(.iconOnly)
                 .disabled(!store.canShift)
-        }
-        ToolbarItem(placement: .principal) {
             Menu {
                 Picker("Period", selection: Binding(get: { store.period }, set: { store.setPeriod($0) })) {
                     ForEach(Self.choices.indices, id: \.self) { i in
@@ -57,14 +67,13 @@ struct PeriodBar: ToolbarContent {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text(store.periodTitle).font(.headline)
+                    Text(store.periodTitle).font(.headline).lineLimit(1)
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold))
                 }
                 .foregroundStyle(.primary)
             }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
             Button("Next", systemImage: "chevron.right") { store.shift(1) }
+                .labelStyle(.iconOnly)
                 .disabled(!store.canShift)
         }
     }
@@ -116,7 +125,7 @@ struct MovementRow: View {
         if movement.kind == .transfer {
             Badge(icon: Look.transferIcon, color: Color(.systemGray))
         } else if let c = movement.category {
-            Badge(icon: c.icon, color: Look.color(store.groupColorIndex(c.group)))
+            Badge(icon: c.icon, color: store.groupColor(c.group))
         } else {
             Badge(icon: movement.from.icon, color: Look.color(movement.from.color))
         }

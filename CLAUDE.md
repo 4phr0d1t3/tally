@@ -36,7 +36,7 @@ App de finanzas personales. Primero para iOS, desarrollada desde Windows. Todos 
   - `model.rs`: los valores que cruzan a Swift (`Movement`, `WalletInfo`, `Defaults`...). `error.rs`: `BookError`. `dates.rs`: días en hora local. `period.rs`: periodos.
   - `tests/session.rs`: un uso completo con el API que ve Swift.
 - `ios/`: la app de SwiftUI.
-  - `Sources/`: el código Swift. `Store` (observable) envuelve a `Book` y recarga tras cada cambio; `Look` tiene los íconos (SF Symbols por número), la paleta y las categorías de fábrica (solo agregar al final). Una vista por pestaña: `MovementsView`, `WalletsView`, `SettingsView`.
+  - `Sources/`: el código Swift. `Store` (observable) envuelve a `Book` y recarga tras cada cambio; `Look` tiene los íconos (SF Symbols por número), la paleta y las categorías de fábrica (solo agregar al final). `Root` tiene la navegación (`Nav`: pestaña, páginas de Ajustes, hoja abierta) y el riel del Duo. Una vista por pestaña (`MovementsView`, `WalletsView`, `SettingsView`) y los formularios en `Forms.swift`, que se abren como hoja con **+** o tocando un elemento.
   - `Resources/Localizable.xcstrings`: traducciones (inglés como base, español). Cada texto nuevo se agrega aquí.
   - `build-rust.sh`: compila `ffi` para iPhone (`libtally_ffi.a`) y genera su lado Swift en `Generated/` (fuera de git). Va antes de XcodeGen.
   - `project.yml` (XcodeGen), `Info.plist`, `ExportOptions.plist`, `PrivacyInfo.xcprivacy`, `Assets.xcassets` e `icon/`.
@@ -45,7 +45,7 @@ App de finanzas personales. Primero para iOS, desarrollada desde Windows. Todos 
 
 - **Dinero**: siempre en centavos `i64`. Nunca usar `f32` ni `f64` (en Swift tampoco `Double` para dinero).
 - **Formato del archivo**: un header de 8 bytes (`TALY`, versión `u16`, tamaño de registro `u16`) seguido de registros de 32 bytes. Agregar un movimiento escribe solo esos 32 bytes, editarlo sobrescribe su posición, y borrarlo lo marca con una bandera (los índices nunca se recorren). Cambiar el layout implica subir `VERSION` y escribir una migración.
-- **Diseño iOS**: componentes nativos de SwiftUI y colores del sistema. Debe funcionar en el iPhone plegable (Duo) y en modo oscuro.
+- **Diseño iOS**: componentes nativos de SwiftUI y colores del sistema. Debe funcionar en el iPhone plegable (Duo) y en modo oscuro. **+** abre en una hoja el formulario de la pestaña actual (o de Categorías). En el Duo (área segura derecha mayor que la izquierda) nuestras barras se unen a la columna del sistema a la derecha: de arriba abajo, **+** y atrás cuando aplican, y las pestañas en vertical (Liquid Glass con `glassEffect` en iOS 26). En los demás, la barra de pestañas de Apple y **+** en la barra de navegación.
 - **Colores de acción**: guardar en verde, eliminar o archivar en rojo (con confirmación). El azul es solo para elegir y navegar.
 - **Calidad**: `cargo fmt` y `cargo clippy --all-targets -- -W clippy::pedantic` sin warnings.
 - **Tests**: unitarios dentro de cada módulo, de integración en `core/tests/` y benchmarks con criterion en `core/benches/`.

@@ -18,17 +18,3 @@ struct TallyApp: App {
         }
     }
 }
-
-/// The three tabs, with Apple's own tab bar.
-struct RootView: View {
-    var body: some View {
-        TabView {
-            MovementsView()
-                .tabItem { Label("Movements", systemImage: "list.bullet") }
-            WalletsView()
-                .tabItem { Label("Wallets", systemImage: "wallet.bifold") }
-            SettingsView()
-                .tabItem { Label("Settings", systemImage: "gearshape") }
-        }
-    }
-}

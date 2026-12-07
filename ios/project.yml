@@ -42,7 +42,12 @@ targets:
     sources:
       - path: Sources
       - path: Generated/tally_ffi.swift
-      - path: Resources
+      # The translations: the String Catalog, and an InfoPlist.strings per
+      # language, which also makes Xcode list the language in the project.
+      - path: Resources/Localizable.xcstrings
+      - path: Resources/en.lproj
+        buildPhase: resources
+      - path: Resources/es.lproj
         buildPhase: resources
       - path: Assets.xcassets
       - path: PrivacyInfo.xcprivacy

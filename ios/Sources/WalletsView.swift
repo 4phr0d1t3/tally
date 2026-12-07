@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The total balance, and each wallet with its own.
+/// The total balance, and each wallet with its own. Tap one to edit it.
 struct WalletsView: View {
     @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
 
     var body: some View {
         NavigationStack {
@@ -20,18 +21,24 @@ struct WalletsView: View {
                 }
                 Section {
                     ForEach(store.wallets, id: \.index) { wallet in
-                        HStack(spacing: 12) {
-                            Badge(icon: wallet.icon, color: Look.color(wallet.color))
-                            Text(wallet.name)
-                            Spacer()
-                            Text(wallet.balanceText)
-                                .foregroundStyle(wallet.balanceCents < 0 ? Color.red : Color.primary)
-                                .monospacedDigit()
+                        Button {
+                            nav.sheet = .editWallet(wallet)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Badge(icon: wallet.icon, color: Look.color(wallet.color))
+                                Text(wallet.name)
+                                Spacer()
+                                Text(wallet.balanceText)
+                                    .foregroundStyle(wallet.balanceCents < 0 ? Color.red : Color.primary)
+                                    .monospacedDigit()
+                            }
                         }
+                        .tint(.primary)
                     }
                 }
             }
             .navigationTitle("Wallets")
+            .toolbar { PlusItem(nav: nav, sheet: .newWallet) }
         }
     }
 }

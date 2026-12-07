@@ -2,12 +2,92 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "A credit card or a loan starts as a debt.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una tarjeta de crédito o un préstamo empiezan como deuda."
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar"
+          }
+        }
+      }
+    },
     "All": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Todo"
+          }
+        }
+      }
+    },
+    "Archive": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivar"
+          }
+        }
+      }
+    },
+    "Archive category": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivar categoría"
+          }
+        }
+      }
+    },
+    "Archive this category?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Archivar esta categoría?"
+          }
+        }
+      }
+    },
+    "Archive this wallet?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Archivar esta cartera?"
+          }
+        }
+      }
+    },
+    "Archive wallet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivar cartera"
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atrás"
           }
         }
       }
@@ -42,6 +122,26 @@
         }
       }
     },
+    "Can't save": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        }
+      }
+    },
     "Cash": {
       "localizations": {
         "es": {
@@ -58,6 +158,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Categorías"
+          }
+        }
+      }
+    },
+    "Category": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Categoría"
           }
         }
       }
@@ -92,12 +202,32 @@
         }
       }
     },
+    "Color": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color"
+          }
+        }
+      }
+    },
     "Concerts": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Conciertos"
+          }
+        }
+      }
+    },
+    "Could not save: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar: %@"
           }
         }
       }
@@ -112,6 +242,16 @@
         }
       }
     },
+    "Date": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fecha"
+          }
+        }
+      }
+    },
     "Day": {
       "localizations": {
         "es": {
@@ -122,12 +262,62 @@
         }
       }
     },
+    "Delete": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar"
+          }
+        }
+      }
+    },
+    "Delete movement": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar movimiento"
+          }
+        }
+      }
+    },
+    "Delete this movement?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar este movimiento?"
+          }
+        }
+      }
+    },
+    "Description": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Concepto"
+          }
+        }
+      }
+    },
     "Doctor": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Doctor"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo"
           }
         }
       }
@@ -162,6 +352,26 @@
         }
       }
     },
+    "Enter a name.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe un nombre."
+          }
+        }
+      }
+    },
+    "Enter an amount.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe un monto."
+          }
+        }
+      }
+    },
     "Entertainment": {
       "localizations": {
         "es": {
@@ -172,12 +382,32 @@
         }
       }
     },
+    "Expense": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gasto"
+          }
+        }
+      }
+    },
     "Food": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Comida"
+          }
+        }
+      }
+    },
+    "From": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De"
           }
         }
       }
@@ -242,6 +472,16 @@
         }
       }
     },
+    "Icon": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ícono"
+          }
+        }
+      }
+    },
     "Income": {
       "localizations": {
         "es": {
@@ -282,6 +522,46 @@
         }
       }
     },
+    "It no longer exists.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya no existe."
+          }
+        }
+      }
+    },
+    "It's a debt": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es una deuda"
+          }
+        }
+      }
+    },
+    "Its movements stay; it only leaves the lists.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus movimientos se quedan; solo sale de las listas."
+          }
+        }
+      }
+    },
+    "Kind": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipo de movimiento"
+          }
+        }
+      }
+    },
     "Last %lld days": {
       "localizations": {
         "es": {
@@ -308,6 +588,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Últimos 7 días"
+          }
+        }
+      }
+    },
+    "Leave it empty for the default name.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjalo vacío para usar el nombre de fábrica."
           }
         }
       }
@@ -342,6 +632,16 @@
         }
       }
     },
+    "Movement": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Movimiento"
+          }
+        }
+      }
+    },
     "Movements": {
       "localizations": {
         "es": {
@@ -362,6 +662,46 @@
         }
       }
     },
+    "Name": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre"
+          }
+        }
+      }
+    },
+    "New category": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva categoría"
+          }
+        }
+      }
+    },
+    "New movement": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo movimiento"
+          }
+        }
+      }
+    },
+    "New wallet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva cartera"
+          }
+        }
+      }
+    },
     "Next": {
       "localizations": {
         "es": {
@@ -378,6 +718,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sin movimientos"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
           }
         }
       }
@@ -432,6 +782,16 @@
         }
       }
     },
+    "Pick two different wallets.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige dos carteras distintas."
+          }
+        }
+      }
+    },
     "Previous": {
       "localizations": {
         "es": {
@@ -468,6 +828,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salario"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar"
           }
         }
       }
@@ -532,6 +902,26 @@
         }
       }
     },
+    "This category can't be archived.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta categoría no se puede archivar."
+          }
+        }
+      }
+    },
+    "To": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A"
+          }
+        }
+      }
+    },
     "Today": {
       "localizations": {
         "es": {
@@ -582,6 +972,16 @@
         }
       }
     },
+    "Type": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipo"
+          }
+        }
+      }
+    },
     "Types": {
       "localizations": {
         "es": {
@@ -598,6 +998,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uber"
+          }
+        }
+      }
+    },
+    "Wallet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartera"
           }
         }
       }
@@ -648,6 +1058,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ayer"
+          }
+        }
+      }
+    },
+    "You need at least one wallet.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necesitas al menos una cartera."
           }
         }
       }

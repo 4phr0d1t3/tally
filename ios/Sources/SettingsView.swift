@@ -3,59 +3,82 @@ import SwiftUI
 /// Currency, categories and types.
 struct SettingsView: View {
     @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
 
     var body: some View {
-        NavigationStack {
+        @Bindable var nav = nav
+        NavigationStack(path: $nav.settingsPath) {
             Form {
                 Picker("Currency", selection: Binding(get: { store.currencyIndex }, set: { store.setCurrency($0) })) {
                     ForEach(store.currencies.indices, id: \.self) { i in
                         let c = store.currencies[i]
-                        Text("\(c.code)  \((c.prefix + c.suffix).trimmingCharacters(in: .whitespaces))")
+                        Text(verbatim: "\(c.code)  \((c.prefix + c.suffix).trimmingCharacters(in: .whitespaces))")
                             .tag(UInt8(i))
                     }
                 }
                 Section {
-                    NavigationLink("Categories") { CategoriesView() }
-                    NavigationLink("Types") { TypesView() }
+                    NavigationLink("Categories", value: Page.categories)
+                    NavigationLink("Types", value: Page.types)
                 }
             }
             .navigationTitle("Settings")
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .categories: CategoriesView()
+                case .types: TypesView()
+                }
+            }
         }
     }
 }
 
 struct CategoriesView: View {
     @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
 
     var body: some View {
         List(store.categories, id: \.index) { c in
-            HStack(spacing: 12) {
-                Badge(icon: c.icon, color: Look.color(store.groupColorIndex(c.group)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(c.name)
-                    Text(store.groupName(c.group))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+            Button {
+                nav.sheet = .editCategory(c)
+            } label: {
+                HStack(spacing: 12) {
+                    Badge(icon: c.icon, color: store.groupColor(c.group))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(c.name)
+                        Text(store.groupName(c.group))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
+            .tint(.primary)
         }
         .navigationTitle("Categories")
+        .navigationBarBackButtonHidden(nav.rail)
+        .toolbar { PlusItem(nav: nav, sheet: .newCategory) }
     }
 }
 
 struct TypesView: View {
     @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
 
     var body: some View {
         List(store.groups, id: \.index) { g in
-            HStack {
-                Text(store.groupName(g.index))
-                Spacer()
-                Circle()
-                    .fill(Look.color(g.color))
-                    .frame(width: 22, height: 22)
+            Button {
+                nav.sheet = .editGroup(g)
+            } label: {
+                HStack {
+                    Text(store.groupName(g.index))
+                    Spacer()
+                    Circle()
+                        .fill(Look.color(g.color))
+                        .frame(width: 22, height: 22)
+                }
             }
+            .tint(.primary)
         }
         .navigationTitle("Types")
+        .navigationBarBackButtonHidden(nav.rail)
     }
 }

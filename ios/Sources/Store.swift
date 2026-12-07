@@ -1,5 +1,5 @@
-import Foundation
 import Observation
+import SwiftUI
 
 /// The user's data as the screens see it. Rust (`Book`) keeps the files and
 /// does the math; this keeps what is on screen and reloads it after changes.
@@ -90,12 +90,37 @@ final class Store {
         return custom.isEmpty ? Look.groupName(index) : custom
     }
 
-    func groupColorIndex(_ index: UInt8) -> UInt8 {
-        groups.first { $0.index == index }?.color ?? 0
+    func groupColor(_ index: UInt8) -> Color {
+        Look.color(groups.first { $0.index == index }?.color ?? 0)
+    }
+
+    var currency: CurrencyInfo {
+        currencies.indices.contains(Int(currencyIndex)) ? currencies[Int(currencyIndex)] : currencies[0]
+    }
+
+    // MARK: Changes
+
+    /// Runs a change on the book and reloads; the error message if it failed.
+    @discardableResult
+    func run(_ change: (Book) throws -> Void) -> String? {
+        defer { reload() }
+        do {
+            try change(book)
+            return nil
+        } catch let error as BookError {
+            return error.message
+        } catch {
+            return error.localizedDescription
+        }
     }
 }
 
 extension Day {
+    init(_ date: Date) {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        self.init(year: Int32(c.year ?? 1970), month: UInt32(c.month ?? 1), day: UInt32(c.day ?? 1))
+    }
+
     /// Midnight of this day, in local time.
     var date: Date {
         let parts = DateComponents(year: Int(year), month: Int(month), day: Int(day))

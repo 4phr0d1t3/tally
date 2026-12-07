@@ -91,12 +91,13 @@ extension Color {
 struct Badge: View {
     let icon: UInt8
     let color: Color
+    var size: CGFloat = 32
 
     var body: some View {
         Image(systemName: Look.symbol(icon))
-            .font(.system(size: 15, weight: .semibold))
+            .font(.system(size: size * 0.47, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(width: 32, height: 32)
+            .frame(width: size, height: size)
             .background(color, in: Circle())
     }
 }
