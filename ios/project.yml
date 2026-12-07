@@ -1,0 +1,44 @@
+# XcodeGen spec for the iPhone app: `xcodegen generate --spec ios/project.yml`
+# writes ios/Tally.xcodeproj (not kept in git). Rust is built before Xcode
+# runs (see .github/workflows/ios.yml); Xcode only copies the binary in, adds
+# the icon and privacy manifest, signs and archives.
+name: Tally
+
+options:
+  deploymentTarget:
+    iOS: "16.0"
+
+settings:
+  base:
+    PRODUCT_NAME: Tally
+    PRODUCT_BUNDLE_IDENTIFIER: io.github.4phr0d1t3.tally
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    INFOPLIST_FILE: Info.plist
+    TARGETED_DEVICE_FAMILY: "1"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    # The copy script reads target/, outside the project folder.
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    # Signing for the App Store, with the certificate and profile installed
+    # by the workflow.
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: 3F58P9B34B
+    CODE_SIGN_IDENTITY: Apple Distribution
+    PROVISIONING_PROFILE_SPECIFIER: Tally App Store
+
+targets:
+  Tally:
+    type: application
+    platform: iOS
+    sources:
+      - path: Assets.xcassets
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
+    postCompileScripts:
+      - name: Copy the Rust binary
+        script: |
+          set -eu
+          cp "$SRCROOT/../target/aarch64-apple-ios/release/tally" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)
+    scheme: {}
