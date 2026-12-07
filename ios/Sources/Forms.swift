@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The text fields of a form, to know which one has the keyboard.
 enum FormField: Hashable {
@@ -37,11 +38,12 @@ struct MovementForm: View {
                     .submitLabel(.done)
             }
             Section {
-                KindSwitch(kind: $kind)
-                    .fullSeparator()
+                IconSwitch(kind: $kind)
                 if kind == .transfer {
-                    WalletPicker(title: "From", selection: $from)
-                    WalletPicker(title: "To", selection: $to)
+                    WalletField(title: "From", selection: $from)
+                        .fullSeparator()
+                    WalletField(title: "To", selection: $to)
+                        .fullSeparator()
                 } else {
                     CategoryField(
                         title: "Category",
@@ -49,11 +51,12 @@ struct MovementForm: View {
                             get: { category },
                             set: { category = $0; categoryPicked = true }))
                     .fullSeparator()
-                    WalletPicker(title: "Wallet", selection: $from)
+                    WalletField(title: "Wallet", selection: $from)
+                        .fullSeparator()
                 }
                 DatePicker("Date", selection: $date, displayedComponents: .date)
             }
-            if editing != nil {
+            if editing != nil && !nav.rail {
                 Section {
                     Button("Delete movement", role: .destructive) { confirmDelete = true }
                 }
@@ -62,9 +65,9 @@ struct MovementForm: View {
         .navigationTitle(editing == nil ? "New movement" : "Movement")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .toolbar {
-            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil || nav.rail ? nil : { focus = nil })
-        }
+        .formControls(
+            cancel: { dismiss() }, save: save, remove: editing == nil ? nil : Removal(icon: "trash", label: "Delete movement", action: { confirmDelete = true }),
+            keyboard: focus != nil, hideKeyboard: { focus = nil })
         .confirmationDialog("Delete this movement?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: delete)
         }
@@ -126,6 +129,8 @@ struct WalletForm: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Nav.self) private var nav
     let editing: WalletInfo?
+    /// Told the index of a wallet just created.
+    var onCreate: ((UInt16) -> Void)?
 
     @State private var name = ""
     @State private var icon: UInt8 = 1
@@ -148,15 +153,18 @@ struct WalletForm: View {
                         .focused($focus, equals: .name)
                         .submitLabel(.done)
                 }
-                Picker("Wallet type", selection: $savings) {
-                    Text("Spending").tag(false)
-                    Text("Savings").tag(true)
-                }
+                IconSwitch(selection: $savings, options: [
+                    .init(value: false, icon: "cart.fill", color: .blue, label: "Spending"),
+                    .init(value: true, icon: "banknote.fill", color: .green, label: "Savings"),
+                ])
             }
             if editing == nil {
                 Section {
+                    IconSwitch(selection: $debt, options: [
+                        .init(value: false, icon: "plus", color: .green, label: "In your favor"),
+                        .init(value: true, icon: "minus", color: .red, label: "Debt"),
+                    ])
                     MoneyField(cents: $cents, focus: $focus)
-                    Toggle("It's a debt", isOn: $debt)
                 } header: {
                     Text("Starting balance")
                 } footer: {
@@ -165,7 +173,7 @@ struct WalletForm: View {
             }
             Section("Icon") { IconGrid(selection: $icon, color: Look.color(color)) }
             Section("Color") { ColorGrid(selection: $color) }
-            if editing != nil {
+            if editing != nil && !nav.rail {
                 Section {
                     Button("Archive wallet", role: .destructive) { confirmArchive = true }
                 } footer: {
@@ -176,9 +184,9 @@ struct WalletForm: View {
         .navigationTitle(editing == nil ? "New wallet" : "Wallet")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .toolbar {
-            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil || nav.rail ? nil : { focus = nil })
-        }
+        .formControls(
+            cancel: { dismiss() }, save: save, remove: editing == nil ? nil : Removal(icon: "archivebox", label: "Archive wallet", action: { confirmArchive = true }),
+            keyboard: focus != nil, hideKeyboard: { focus = nil })
         .confirmationDialog("Archive this wallet?", isPresented: $confirmArchive, titleVisibility: .visible) {
             Button("Archive", role: .destructive, action: archive)
         }
@@ -196,16 +204,19 @@ struct WalletForm: View {
     }
 
     private func save() {
+        var created: UInt16?
         error = store.run { book in
             if let w = editing {
                 try book.updateWallet(index: w.index, name: name, icon: icon, color: color, savings: savings)
             } else {
-                _ = try book.addWallet(
+                created = try book.addWallet(
                     name: name, icon: icon, color: color, savings: savings,
                     startingCents: debt ? -cents : cents)
             }
         }
-        if error == nil { dismiss() }
+        guard error == nil else { return }
+        if let created { onCreate?(created) }
+        dismiss()
     }
 
     private func archive() {
@@ -222,6 +233,8 @@ struct CategoryForm: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Nav.self) private var nav
     let editing: CategoryInfo?
+    /// Told the index of a category just created.
+    var onCreate: ((UInt16) -> Void)?
 
     @State private var name = ""
     @State private var group: UInt8 = 0
@@ -248,7 +261,7 @@ struct CategoryForm: View {
                 }
             }
             Section("Icon") { IconGrid(selection: $icon, color: store.groupColor(group)) }
-            if let c = editing, !c.locked {
+            if let c = editing, !c.locked, !nav.rail {
                 Section {
                     Button("Archive category", role: .destructive) { confirmArchive = true }
                 } footer: {
@@ -259,9 +272,9 @@ struct CategoryForm: View {
         .navigationTitle(editing == nil ? "New category" : "Category")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .toolbar {
-            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil || nav.rail ? nil : { focus = nil })
-        }
+        .formControls(
+            cancel: { dismiss() }, save: save, remove: (editing?.locked ?? true) ? nil : Removal(icon: "archivebox", label: "Archive category", action: { confirmArchive = true }),
+            keyboard: focus != nil, hideKeyboard: { focus = nil })
         .confirmationDialog("Archive this category?", isPresented: $confirmArchive, titleVisibility: .visible) {
             Button("Archive", role: .destructive, action: archive)
         }
@@ -278,14 +291,17 @@ struct CategoryForm: View {
     }
 
     private func save() {
+        var created: UInt16?
         error = store.run { book in
             if let c = editing {
                 try book.updateCategory(index: c.index, name: name, group: group, icon: icon)
             } else {
-                _ = try book.addCategory(name: name, group: group, icon: icon)
+                created = try book.addCategory(name: name, group: group, icon: icon)
             }
         }
-        if error == nil { dismiss() }
+        guard error == nil else { return }
+        if let created { onCreate?(created) }
+        dismiss()
     }
 
     private func archive() {
@@ -324,9 +340,9 @@ struct GroupForm: View {
         .navigationTitle("Type")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .toolbar {
-            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil || nav.rail ? nil : { focus = nil })
-        }
+        .formControls(
+            cancel: { dismiss() }, save: save, remove: nil,
+            keyboard: focus != nil, hideKeyboard: { focus = nil })
         .errorAlert($error)
         .onAppear {
             guard !loaded else { return }
@@ -345,8 +361,7 @@ struct GroupForm: View {
 // MARK: Pieces
 
 /// Cancel; save, in green; and while a field has the keyboard, a button to
-/// put it away next to them (on iPhone Duo it goes in the right column
-/// instead, see `SheetView`).
+/// put it away next to them. Not on iPhone Duo: see `FormControls`.
 struct FormToolbar: ToolbarContent {
     let cancel: () -> Void
     let save: () -> Void
@@ -404,6 +419,7 @@ struct MoneyField: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { focus.wrappedValue = .amount }
+        .fullSeparator()
         .font(large ? .largeTitle.bold() : .title2.weight(.semibold))
         .padding(.vertical, large ? 6 : 0)
         .monospacedDigit()
@@ -426,42 +442,35 @@ struct MoneyField: View {
     }
 }
 
-/// Income, expense or transfer, as arrows in their colors: up and green,
-/// down and red, right and blue.
-///
-/// Only the switch animates: its capsule slides by itself, and the form
-/// changes its rows at once (both moving together stuttered).
-struct KindSwitch: View {
-    @Binding var kind: MoveKind
-    /// What the capsule shows; it follows `kind` with an animation.
-    @State private var shown: MoveKind?
-
-    private struct Option {
-        let kind: MoveKind
+/// A choice between a few options shown as icons in their colors; the
+/// chosen one fills with its color. Only the switch animates: its capsule
+/// slides by itself while the form changes at once (both moving together
+/// stuttered).
+struct IconSwitch<Value: Hashable>: View {
+    struct Option {
+        let value: Value
         let icon: String
         let color: Color
         let label: LocalizedStringKey
     }
 
-    private static let options = [
-        Option(kind: .income, icon: "arrow.up", color: .green, label: "Income"),
-        Option(kind: .expense, icon: "arrow.down", color: .red, label: "Expense"),
-        Option(kind: .transfer, icon: "arrow.right", color: .blue, label: "Transfer"),
-    ]
+    @Binding var selection: Value
+    let options: [Option]
+    /// What the capsule shows; it follows `selection` with an animation.
+    @State private var shown: Value?
 
     var body: some View {
-        let current = shown ?? kind
-        let index = Self.options.firstIndex { $0.kind == current } ?? 0
-        let color = Self.options[index].color
+        let current = shown ?? selection
+        let index = options.firstIndex { $0.value == current } ?? 0
         HStack(spacing: 0) {
-            ForEach(Self.options.indices, id: \.self) { i in
-                let option = Self.options[i]
-                let on = current == option.kind
+            ForEach(options.indices, id: \.self) { i in
+                let option = options[i]
+                let on = current == option.value
                 Button {
-                    withAnimation(.snappy(duration: 0.25)) { shown = option.kind }
+                    withAnimation(.snappy(duration: 0.25)) { shown = option.value }
                     var now = Transaction()
                     now.disablesAnimations = true
-                    withTransaction(now) { kind = option.kind }
+                    withTransaction(now) { selection = option.value }
                 } label: {
                     Glyph(name: option.icon, size: 36)
                         .foregroundStyle(on ? Color.white : option.color)
@@ -475,9 +484,9 @@ struct KindSwitch: View {
         }
         .background(alignment: .leading) {
             GeometryReader { g in
-                let width = g.size.width / CGFloat(Self.options.count)
+                let width = g.size.width / CGFloat(max(options.count, 1))
                 Capsule()
-                    .fill(color)
+                    .fill(options[index].color)
                     .frame(width: width)
                     .offset(x: width * CGFloat(index))
             }
@@ -485,7 +494,20 @@ struct KindSwitch: View {
         .padding(3)
         .background(Color(.tertiarySystemFill), in: Capsule())
         .padding(.vertical, 4)
-        .onChange(of: kind) { _, new in shown = new }
+        .fullSeparator()
+        .onChange(of: selection) { _, new in shown = new }
+    }
+}
+
+extension IconSwitch where Value == MoveKind {
+    /// Income, expense or transfer: up and green, down and red, right and
+    /// blue.
+    init(kind: Binding<MoveKind>) {
+        self.init(selection: kind, options: [
+            Option(value: .income, icon: "arrow.up", color: .green, label: "Income"),
+            Option(value: .expense, icon: "arrow.down", color: .red, label: "Expense"),
+            Option(value: .transfer, icon: "arrow.right", color: .blue, label: "Transfer"),
+        ])
     }
 }
 
@@ -494,6 +516,85 @@ extension View {
     /// rows that are only text (a row with an icon starts it at its text).
     func fullSeparator() -> some View {
         alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }
+    }
+}
+
+/// Removing what a form edits: delete a movement, archive a wallet...
+struct Removal {
+    let icon: String
+    let label: LocalizedStringKey
+    let action: () -> Void
+}
+
+extension View {
+    func formControls(
+        cancel: @escaping () -> Void, save: @escaping () -> Void, remove: Removal?,
+        keyboard: Bool, hideKeyboard: @escaping () -> Void
+    ) -> some View {
+        modifier(FormControls(
+            cancel: cancel, save: save, remove: remove, focused: keyboard, hideKeyboard: hideKeyboard))
+    }
+}
+
+/// A form's buttons. On iPhone Duo they make a column like the main
+/// screen's: save (green) and cancel under the system's indicators; at the
+/// bottom, where the tabs are, the red button that removes, and above it,
+/// while the keyboard is up, the one that puts it away. Elsewhere: the
+/// navigation bar, and the form's own remove button.
+struct FormControls: ViewModifier {
+    @Environment(Nav.self) private var nav
+    let cancel: () -> Void
+    let save: () -> Void
+    let remove: Removal?
+    let focused: Bool
+    let hideKeyboard: () -> Void
+    @State private var keyboard = false
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                if !nav.rail {
+                    FormToolbar(cancel: cancel, save: save, hideKeyboard: focused ? hideKeyboard : nil)
+                }
+            }
+            .overlay {
+                if nav.rail { column }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                withAnimation { keyboard = true }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                withAnimation { keyboard = false }
+            }
+    }
+
+    /// Placed in screen coordinates; the height stops at the keyboard.
+    private var column: some View {
+        GeometryReader { g in
+            let frame = g.frame(in: .global)
+            let x = nav.railCenterX - frame.minX - RoundButton.size / 2
+            // Same gap to the bottom as the tabs, or right above the keyboard.
+            let bottom = keyboard ? 12 : max(12, 38 - (nav.screenHeight - frame.maxY))
+            VStack(spacing: 12) {
+                RoundButton(systemImage: "checkmark", label: "Save", tint: .green, action: save)
+                RoundButton(systemImage: "xmark", label: "Cancel", action: cancel)
+            }
+            .offset(x: x, y: nav.railTop - frame.minY)
+            VStack(spacing: 12) {
+                if keyboard {
+                    RoundButton(systemImage: "keyboard.chevron.compact.down", label: "Hide keyboard") {
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                    .transition(.opacity)
+                }
+                if let remove {
+                    RoundButton(systemImage: remove.icon, label: remove.label, tint: .red, action: remove.action)
+                }
+            }
+            .frame(width: RoundButton.size, height: max(0, g.size.height - bottom), alignment: .bottom)
+            .offset(x: x)
+        }
     }
 }
 
@@ -521,16 +622,27 @@ struct CategoryField: View {
 
 /// The categories by type, with a search field; a tap picks one and goes
 /// back.
+///
+/// It always offers to create a category; one created there is picked.
 struct CategoryChoice: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     let title: LocalizedStringKey
+    @Environment(Nav.self) private var nav
     @Binding var selection: UInt16
     @State private var search = ""
+    @State private var creating = false
 
     var body: some View {
         let sections = store.categoryGroups(matching: search)
         List {
+            Section {
+                Button {
+                    creating = true
+                } label: {
+                    Label("New category", systemImage: "plus")
+                }
+            }
             ForEach(sections, id: \.group) { section in
                 Section(store.groupName(section.group)) {
                     ForEach(section.categories, id: \.index) { c in
@@ -554,24 +666,110 @@ struct CategoryChoice: View {
                 }
             }
         }
-        .overlay {
-            if sections.isEmpty { ContentUnavailableView.search(text: search) }
-        }
         .searchable(text: $search)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $creating) {
+            NavigationStack {
+                CategoryForm(editing: nil) { index in
+                    selection = index
+                    dismiss()
+                }
+            }
+            .environment(store)
+            .environment(nav)
+        }
     }
 }
 
-struct WalletPicker: View {
+/// A row that shows a wallet and opens `WalletChoice` to pick another, as
+/// `CategoryField` does for categories.
+struct WalletField: View {
     @Environment(Store.self) private var store
     let title: LocalizedStringKey
     @Binding var selection: UInt16
 
     var body: some View {
-        Picker(title, selection: $selection) {
-            ForEach(store.wallets, id: \.index) { w in
-                Text(w.name).tag(w.index)
+        NavigationLink {
+            WalletChoice(title: title, selection: $selection)
+        } label: {
+            LabeledContent(title) {
+                if let w = store.wallets.first(where: { $0.index == selection }) {
+                    HStack(spacing: 8) {
+                        Badge(icon: w.icon, color: Look.color(w.color), size: 28)
+                        Text(w.name)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The wallets, for spending and savings apart, with a search field and a
+/// way to create one, which is then picked. A tap picks one and goes back.
+struct WalletChoice: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+    @Environment(\.dismiss) private var dismiss
+    let title: LocalizedStringKey
+    @Binding var selection: UInt16
+    @State private var search = ""
+    @State private var creating = false
+
+    var body: some View {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        let found = store.wallets.filter { query.isEmpty || $0.name.localizedStandardContains(query) }
+        List {
+            Section {
+                Button {
+                    creating = true
+                } label: {
+                    Label("New wallet", systemImage: "plus")
+                }
+            }
+            section("Spending", found.filter { !$0.savings })
+            section("Savings", found.filter(\.savings))
+        }
+        .searchable(text: $search)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $creating) {
+            NavigationStack {
+                WalletForm(editing: nil) { index in
+                    selection = index
+                    dismiss()
+                }
+            }
+            .environment(store)
+            .environment(nav)
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ name: LocalizedStringKey, _ wallets: [WalletInfo]) -> some View {
+        if !wallets.isEmpty {
+            Section(name) {
+                ForEach(wallets, id: \.index) { w in
+                    Button {
+                        selection = w.index
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Badge(icon: w.icon, color: Look.color(w.color))
+                            Text(w.name)
+                            Spacer()
+                            Text(w.balanceText)
+                                .foregroundStyle(Look.moneyColor(w.balanceCents))
+                                .monospacedDigit()
+                            if w.index == selection {
+                                Image(systemName: "checkmark")
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .tint(.primary)
+                }
             }
         }
     }

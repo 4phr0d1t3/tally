@@ -29,7 +29,7 @@ struct WalletsView: View {
                                 }
                                 Spacer()
                                 Text(wallet.balanceText)
-                                    .foregroundStyle(wallet.balanceCents < 0 ? Color.red : Color.primary)
+                                    .foregroundStyle(Look.moneyColor(wallet.balanceCents))
                                     .monospacedDigit()
                             }
                         }

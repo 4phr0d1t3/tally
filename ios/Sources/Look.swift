@@ -55,6 +55,11 @@ enum Look {
         icons.indices.contains(Int(icon)) ? icons[Int(icon)] : icons[0]
     }
 
+    /// A balance's color: green above zero, red below.
+    static func moneyColor(_ cents: Int64) -> Color {
+        cents > 0 ? .green : cents < 0 ? .red : .primary
+    }
+
     static func color(_ index: UInt8) -> Color {
         palette.indices.contains(Int(index)) ? palette[Int(index)] : palette[0]
     }

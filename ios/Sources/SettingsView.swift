@@ -53,8 +53,8 @@ struct SettingsView: View {
                     Text("New movements start with it.")
                 }
                 Section {
+                    // Types are edited from their header in Categories.
                     NavigationLink("Categories", value: Page.categories)
-                    NavigationLink("Types", value: Page.types)
                 } footer: {
                     Text(verbatim: Self.version)
                 }
@@ -63,7 +63,6 @@ struct SettingsView: View {
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .categories: CategoriesView()
-                case .types: TypesView()
                 }
             }
         }
@@ -127,35 +126,11 @@ struct TypeHeader: View {
                 Text(store.groupName(group))
                 Spacer()
                 Image(systemName: "pencil")
-                    .foregroundStyle(.tint)
+                    .foregroundStyle(store.groupColor(group))
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("Edit type"))
-    }
-}
-
-struct TypesView: View {
-    @Environment(Store.self) private var store
-    @Environment(Nav.self) private var nav
-
-    var body: some View {
-        List(store.groups, id: \.index) { g in
-            Button {
-                nav.sheet = .editGroup(g)
-            } label: {
-                HStack {
-                    Text(store.groupName(g.index))
-                    Spacer()
-                    Circle()
-                        .fill(Look.color(g.color))
-                        .frame(width: 22, height: 22)
-                }
-            }
-            .tint(.primary)
-        }
-        .navigationTitle("Types")
-        .navigationBarBackButtonHidden(nav.rail)
     }
 }

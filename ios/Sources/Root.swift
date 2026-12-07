@@ -24,7 +24,7 @@ enum Tab: Hashable, CaseIterable {
 
 /// Pages pushed inside Settings.
 enum Page: Hashable {
-    case categories, types
+    case categories
 }
 
 /// The forms, shown as sheets.
@@ -48,6 +48,9 @@ final class Nav {
     var rail = false
     /// Middle of that column, in screen coordinates.
     var railCenterX: CGFloat = 0
+    /// Where its first button starts: under the system's indicators.
+    var railTop: CGFloat = 0
+    var screenHeight: CGFloat = 0
 
     /// What **+** opens here, if anything.
     var plus: Sheet? {
@@ -95,7 +98,7 @@ struct RootView: View {
                     // of the column's middle (measured on the device; iOS
                     // does not report it).
                     GeometryReader { screen in
-                        Rail(top: Self.statusBottom(screenWidth: screen.size.width) + 14)
+                        Rail(top: nav.railTop)
                             .frame(width: railWidth, height: screen.size.height)
                             .position(
                                 x: screen.size.width - railWidth / 2 - Self.statusShift,
@@ -111,9 +114,9 @@ struct RootView: View {
         .background {
             GeometryReader { g in
                 Color.clear
-                    .onAppear { measure(g.safeAreaInsets, width: g.size.width) }
-                    .onChange(of: g.safeAreaInsets) { _, new in measure(new, width: g.size.width) }
-                    .onChange(of: g.size.width) { _, new in measure(g.safeAreaInsets, width: new) }
+                    .onAppear { measure(g.safeAreaInsets, size: g.size) }
+                    .onChange(of: g.safeAreaInsets) { _, new in measure(new, size: g.size) }
+                    .onChange(of: g.size) { _, new in measure(g.safeAreaInsets, size: new) }
             }
         }
         .sheet(item: $nav.sheet) { sheet in
@@ -138,11 +141,13 @@ struct RootView: View {
 
     /// The rail goes where the safe area is wider on the right than on the
     /// left: the Dynamic Island standing on the right side.
-    private func measure(_ insets: EdgeInsets, width: CGFloat) {
+    private func measure(_ insets: EdgeInsets, size: CGSize) {
         railWidth = insets.trailing
         nav.rail = insets.trailing > insets.leading + 8
-        let screen = width + insets.leading + insets.trailing
+        let screen = size.width + insets.leading + insets.trailing
         nav.railCenterX = screen - railWidth / 2 - Self.statusShift
+        nav.railTop = Self.statusBottom(screenWidth: screen) + 14
+        nav.screenHeight = size.height + insets.top + insets.bottom
     }
 }
 
@@ -339,17 +344,19 @@ struct RoundButton: View {
 
     let systemImage: String
     let label: LocalizedStringKey
+    /// Filled with this color and a white icon: green saves, red removes.
+    var tint: Color?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Glyph(name: systemImage, size: Self.size)
-                .foregroundStyle(.primary)
+                .foregroundStyle(tint == nil ? Color.primary : Color.white)
                 .frame(width: Self.size, height: Self.size)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glass(Circle())
+        .glass(Circle(), tint: tint)
         .accessibilityLabel(Text(label))
     }
 }
@@ -371,23 +378,20 @@ struct PlusItem: ToolbarContent {
 extension View {
     /// Liquid Glass on iOS 26, a blurred material before it.
     @ViewBuilder
-    func glass<S: Shape>(_ shape: S, interactive: Bool = true) -> some View {
+    func glass<S: Shape>(_ shape: S, interactive: Bool = true, tint: Color? = nil) -> some View {
         if #available(iOS 26, *) {
-            glassEffect(.regular.interactive(interactive), in: shape)
+            glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
+        } else if let tint {
+            background(tint, in: shape)
         } else {
             background(.regularMaterial, in: shape)
         }
     }
 }
 
-/// A form in a sheet. On iPhone Duo, while the keyboard is up, a round
-/// button at the bottom of the right column (where the tabs are, right
-/// above the keyboard) puts it away; elsewhere that button goes with
-/// cancel and save (see `FormToolbar`).
+/// A form in a sheet.
 struct SheetView: View {
-    @Environment(Nav.self) private var nav
     let sheet: Sheet
-    @State private var keyboard = false
 
     var body: some View {
         NavigationStack {
@@ -400,27 +404,6 @@ struct SheetView: View {
             case .editCategory(let category): CategoryForm(editing: category)
             case .editGroup(let group): GroupForm(group: group)
             }
-        }
-        .overlay {
-            if nav.rail && keyboard {
-                // Its height stops at the keyboard.
-                GeometryReader { g in
-                    RoundButton(systemImage: "keyboard.chevron.compact.down", label: "Hide keyboard") {
-                        UIApplication.shared.sendAction(
-                            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    }
-                    .position(
-                        x: nav.railCenterX - g.frame(in: .global).minX,
-                        y: g.size.height - RoundButton.size / 2 - 12)
-                }
-                .transition(.opacity)
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            withAnimation { keyboard = true }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            withAnimation { keyboard = false }
         }
     }
 }
