@@ -1,0 +1,149 @@
+import SwiftUI
+
+/// How things look. The files store icons and colors as numbers: positions
+/// in these lists. Never reorder them; only append.
+enum Look {
+    /// SF Symbols, by the icon number stored in wallets and categories.
+    static let icons = [
+        "shippingbox.fill",            // 0 box
+        "wallet.bifold.fill",          // 1 wallet
+        "creditcard.fill",             // 2 card
+        "building.columns.fill",       // 3 bank
+        "banknote.fill",               // 4 cash
+        "house.fill",                  // 5 house
+        "heart.fill",                  // 6 heart
+        "chart.line.uptrend.xyaxis",   // 7 chart
+        "centsign.circle.fill",        // 8 coins
+        "cart.fill",                   // 9 cart
+        "fork.knife",                  // 10 food
+        "cup.and.saucer.fill",         // 11 coffee
+        "car.fill",                    // 12 car
+        "tram.fill",                   // 13 train
+        "parkingsign",                 // 14 parking
+        "film.fill",                   // 15 cinema
+        "figure.bowling",              // 16 bowling
+        "8.circle.fill",               // 17 billiards
+        "music.note",                  // 18 music
+        "play.tv.fill",                // 19 play
+        "pills.fill",                  // 20 pill
+        "cross.case.fill",             // 21 cross
+        "dumbbell.fill",               // 22 dumbbell
+        "tshirt.fill",                 // 23 shirt
+        "iphone",                      // 24 phone
+        "bolt.fill",                   // 25 bolt
+        "drop.fill",                   // 26 drop
+        "flame.fill",                  // 27 flame
+        "wifi",                        // 28 wifi
+        "dollarsign",                  // 29 dollar
+        "percent",                     // 30 percent
+        "wrench.and.screwdriver.fill", // 31 wrench
+        "gift.fill",                   // 32 gift
+        "airplane",                    // 33 plane
+        "book.fill",                   // 34 book
+        "arrow.left.arrow.right",      // 35 transfer
+    ]
+    static let transferIcon: UInt8 = 35
+
+    /// Colors of wallets and category groups, by the stored number.
+    static let palette: [Color] = [
+        0x636366, 0xE05A5A, 0xF0A04B, 0xE5B93C, 0x4FC785,
+        0x42BDB3, 0x5E9FF0, 0x7B7FF0, 0xA98CF0, 0xE88CC4,
+        0x8E8E93, 0xAC8E68, 0x4CB8E8, 0x9CC244,
+    ].map { Color(hex: $0) }
+
+    static func symbol(_ icon: UInt8) -> String {
+        icons.indices.contains(Int(icon)) ? icons[Int(icon)] : icons[0]
+    }
+
+    static func color(_ index: UInt8) -> Color {
+        palette.indices.contains(Int(index)) ? palette[Int(index)] : palette[0]
+    }
+
+    /// Default names of the category groups, in the order of Rust's `Group`.
+    static func groupName(_ index: UInt8) -> String {
+        switch index {
+        case 1: String(localized: "Housing")
+        case 2: String(localized: "Food")
+        case 3: String(localized: "Transportation")
+        case 4: String(localized: "Entertainment")
+        case 5: String(localized: "Health")
+        case 6: String(localized: "Shopping")
+        case 7: String(localized: "Services")
+        case 8: String(localized: "Education")
+        case 9: String(localized: "Travel")
+        case 10: String(localized: "Income")
+        case 11: String(localized: "Savings")
+        default: String(localized: "Other")
+        }
+    }
+}
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255)
+    }
+}
+
+/// A white icon on a colored circle.
+struct Badge: View {
+    let icon: UInt8
+    let color: Color
+
+    var body: some View {
+        Image(systemName: Look.symbol(icon))
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 32, height: 32)
+            .background(color, in: Circle())
+    }
+}
+
+extension Defaults {
+    /// What the first launch creates, in the user's language.
+    static func local() -> Defaults {
+        func c(_ name: String.LocalizationValue, _ group: UInt8, _ icon: UInt8) -> DefaultCategory {
+            DefaultCategory(name: String(localized: name), group: group, icon: icon)
+        }
+        return Defaults(
+            walletName: String(localized: "Cash"),
+            walletIcon: 4,
+            walletColor: 4,
+            categories: [
+                c("Other", 0, 0),
+                c("Rent", 1, 5),
+                c("Maintenance", 1, 31),
+                c("Groceries", 2, 9),
+                c("Restaurants", 2, 10),
+                c("Coffee", 2, 11),
+                c("Uber", 3, 12),
+                c("Metro", 3, 13),
+                c("Fuel", 3, 27),
+                c("Parking", 3, 14),
+                c("Cinema", 4, 15),
+                c("Bowling", 4, 16),
+                c("Billiards", 4, 17),
+                c("Concerts", 4, 18),
+                c("Streaming", 4, 19),
+                c("Pharmacy", 5, 20),
+                c("Doctor", 5, 21),
+                c("Gym", 5, 22),
+                c("Clothing", 6, 23),
+                c("Electronics", 6, 24),
+                c("Electricity", 7, 25),
+                c("Water", 7, 26),
+                c("Gas", 7, 27),
+                c("Internet", 7, 28),
+                c("Phone", 7, 24),
+                c("Salary", 10, 29),
+                c("Interest", 10, 30),
+                c("Savings", 11, 8),
+                c("Investments", 11, 7),
+            ],
+            // Rust's Vec<u8> arrives in Swift as Data. One per group.
+            groupColors: Data([10, 11, 6, 2, 9, 1, 8, 3, 5, 12, 13, 4]),
+            startingBalanceName: String(localized: "Starting balance"))
+    }
+}

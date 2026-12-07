@@ -36,7 +36,8 @@ App de finanzas personales. Primero para iOS, desarrollada desde Windows. Todos 
   - `model.rs`: los valores que cruzan a Swift (`Movement`, `WalletInfo`, `Defaults`...). `error.rs`: `BookError`. `dates.rs`: días en hora local. `period.rs`: periodos.
   - `tests/session.rs`: un uso completo con el API que ve Swift.
 - `ios/`: la app de SwiftUI.
-  - `Sources/`: el código Swift.
+  - `Sources/`: el código Swift. `Store` (observable) envuelve a `Book` y recarga tras cada cambio; `Look` tiene los íconos (SF Symbols por número), la paleta y las categorías de fábrica (solo agregar al final). Una vista por pestaña: `MovementsView`, `WalletsView`, `SettingsView`.
+  - `Resources/Localizable.xcstrings`: traducciones (inglés como base, español). Cada texto nuevo se agrega aquí.
   - `build-rust.sh`: compila `ffi` para iPhone (`libtally_ffi.a`) y genera su lado Swift en `Generated/` (fuera de git). Va antes de XcodeGen.
   - `project.yml` (XcodeGen), `Info.plist`, `ExportOptions.plist`, `PrivacyInfo.xcprivacy`, `Assets.xcassets` e `icon/`.
 
@@ -74,8 +75,8 @@ cargo run -p tally-ffi --example seed -- <carpeta vacía>
 3. ✅ GitHub Actions con macOS, XcodeGen y firma; instalada con TestFlight.
 4. Migración a SwiftUI:
    - ✅ Fase 1: lógica en `ffi/` con UniFFI; se borró la app de Slint (sigue en el historial de git: paleta, íconos, categorías de fábrica y traducciones).
-   - Fase 2: compilar `ffi` como librería estática y generar el Swift en CI (pantalla temporal `BridgeCheck` que prueba el puente).
-   - Fase 3: esqueleto en SwiftUI (pestañas y lista de movimientos).
+   - ✅ Fase 2: compilar `ffi` como librería estática y generar el Swift en CI.
+   - Fase 3: pestañas nativas, movimientos por periodo, carteras con saldo, ajustes de solo lectura y moneda.
    - Fase 4: formularios, carteras, ajustes, SF Symbols y español.
 5. Xcode 27 para el Duo a pantalla completa.
 6. El Atajo de Wallet.

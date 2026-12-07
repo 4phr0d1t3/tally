@@ -1,0 +1,104 @@
+import Foundation
+import Observation
+
+/// The user's data as the screens see it. Rust (`Book`) keeps the files and
+/// does the math; this keeps what is on screen and reloads it after changes.
+@Observable
+final class Store {
+    let book: Book
+
+    private(set) var period: Period = .month
+    private(set) var anchor: Day
+    private(set) var days: [DayGroup] = []
+    private(set) var wallets: [WalletInfo] = []
+    private(set) var categories: [CategoryInfo] = []
+    private(set) var groups: [GroupInfo] = []
+    private(set) var balanceText = ""
+    private(set) var currencyIndex: UInt8 = 0
+    let currencies: [CurrencyInfo]
+
+    /// Opens the data in Application Support/Tally, creating it on first
+    /// launch in the user's language.
+    init() throws {
+        let dir = URL.applicationSupportDirectory.appending(path: "Tally", directoryHint: .isDirectory)
+        book = try Book.open(dir: dir.path(percentEncoded: false), defaults: Defaults.local())
+        anchor = book.today()
+        currencies = book.currencies()
+        reload()
+    }
+
+    func reload() {
+        days = book.days(period: period, anchor: anchor)
+        wallets = book.wallets()
+        categories = book.categories()
+        groups = book.groups()
+        balanceText = book.balanceText()
+        currencyIndex = book.currencyIndex()
+    }
+
+    // MARK: Period
+
+    func setPeriod(_ new: Period) {
+        period = new
+        anchor = book.today()
+        days = book.days(period: period, anchor: anchor)
+    }
+
+    func shift(_ delta: Int32) {
+        anchor = book.shiftPeriod(period: period, anchor: anchor, delta: delta)
+        days = book.days(period: period, anchor: anchor)
+    }
+
+    var canShift: Bool { period != .all }
+
+    /// "December 2026", "Dec 1 – 7", "Last 30 days"...
+    var periodTitle: String {
+        switch period {
+        case .all:
+            return String(localized: "All")
+        case .lastDays(let n):
+            return String(localized: "Last \(Int(n)) days")
+        default:
+            guard let range = book.periodRange(period: period, anchor: anchor), range.count == 2 else {
+                return ""
+            }
+            let first = range[0].date
+            let last = range[1].date
+            switch period {
+            case .day:
+                return first.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+            case .week:
+                return (first..<last).formatted(.interval.day().month(.abbreviated))
+            case .year:
+                return first.formatted(.dateTime.year())
+            default:
+                return first.formatted(.dateTime.month(.wide).year())
+            }
+        }
+    }
+
+    // MARK: Settings
+
+    func setCurrency(_ index: UInt8) {
+        try? book.setCurrency(index: index)
+        reload()
+    }
+
+    /// The user's name for a group, or its default one, translated.
+    func groupName(_ index: UInt8) -> String {
+        let custom = groups.first { $0.index == index }?.name ?? ""
+        return custom.isEmpty ? Look.groupName(index) : custom
+    }
+
+    func groupColorIndex(_ index: UInt8) -> UInt8 {
+        groups.first { $0.index == index }?.color ?? 0
+    }
+}
+
+extension Day {
+    /// Midnight of this day, in local time.
+    var date: Date {
+        let parts = DateComponents(year: Int(year), month: Int(month), day: Int(day))
+        return Calendar.current.date(from: parts) ?? .now
+    }
+}
