@@ -118,16 +118,18 @@ struct RootView: View {
     }
 
     /// Where the system's time and indicators end in the column, from the
-    /// top of the screen. iOS reports its status bar's frame; if that is not
-    /// a column (narrower than a third of the screen), the bottom measured on
-    /// the device: unfolded, the column has no Dynamic Island above them.
+    /// top of the screen: the lower of what iOS reports for its status bar
+    /// and the bottom measured on the device (unfolded, the column has no
+    /// Dynamic Island above them). Unfolded, iOS reports a bar that ends
+    /// above the wifi, so its value alone is not enough.
     private static func statusBottom(screenWidth: CGFloat) -> CGFloat {
+        let measured: CGFloat = screenWidth >= 600 ? 77 : 157
         let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
         if let frame = scene?.statusBarManager?.statusBarFrame,
            frame.height > 0, frame.width > 0, frame.width < screenWidth / 3 {
-            return frame.maxY
+            return max(frame.maxY, measured)
         }
-        return screenWidth >= 600 ? 77 : 157
+        return measured
     }
 
     /// The rail goes where the safe area is wider on the right than on the
