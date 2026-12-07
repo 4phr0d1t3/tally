@@ -26,7 +26,8 @@ struct BridgeCheck: View {
         let defaults = Defaults(
             walletName: "Cash", walletIcon: 4, walletColor: 4,
             categories: [DefaultCategory(name: "Other", group: 0, icon: 0)],
-            groupColors: [10, 11, 6, 2, 9, 1, 8, 3, 5, 12, 13, 4],
+            // Rust's Vec<u8> arrives in Swift as Data.
+            groupColors: Data([10, 11, 6, 2, 9, 1, 8, 3, 5, 12, 13, 4]),
             startingBalanceName: "Starting balance")
         do {
             let book = try Book.open(dir: dir.path, defaults: defaults)
@@ -36,7 +37,7 @@ struct BridgeCheck: View {
                 "Rust OK",
                 "Today: \(today.year)-\(today.month)-\(today.day)",
                 "Balance: \(book.balanceText())",
-                "Wallets: \(book.wallets().map(\.name).joined(separator: ", "))",
+                "Wallets: \(book.wallets().map { $0.name }.joined(separator: ", "))",
                 "Typed 12345: \(book.formatMoney(cents: typedCents(text: "12345")))",
             ]
         } catch {
