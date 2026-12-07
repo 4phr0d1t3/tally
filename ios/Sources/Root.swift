@@ -78,21 +78,26 @@ struct RootView: View {
                         let shown = tab == nav.tab
                         TabPage(tab: tab)
                             .opacity(shown ? 1 : 0)
+                            // At once: a fade showed both pages half
+                            // transparent, which looked like the app dimming.
+                            .animation(nil, value: nav.tab)
                             .allowsHitTesting(shown)
                             .accessibilityHidden(!shown)
                     }
                 }
-                // The page switches at once; only the rail animates.
-                .transaction { $0.animation = nil }
-                .overlay(alignment: .trailing) {
-                    Rail()
-                        .frame(width: railWidth)
-                        .frame(maxHeight: .infinity)
-                        .ignoresSafeArea(edges: .vertical)
-                        // Centered under the system's time and indicators,
-                        // which sit left of the column's middle (measured on
-                        // the device; iOS does not report it).
-                        .offset(x: railWidth - Self.statusShift)
+                .overlay {
+                    // Placed in screen coordinates, centered under the
+                    // system's time and indicators, which sit a little left
+                    // of the column's middle (measured on the device; iOS
+                    // does not report it).
+                    GeometryReader { screen in
+                        Rail()
+                            .frame(width: railWidth, height: screen.size.height)
+                            .position(
+                                x: screen.size.width - railWidth / 2 - Self.statusShift,
+                                y: screen.size.height / 2)
+                    }
+                    .ignoresSafeArea()
                 }
             } else {
                 TabLayout()
@@ -261,10 +266,11 @@ struct RailTabs: View {
                     hold?.cancel()
                     // Let go far to the left: changed their mind.
                     let picked = drag.location.x > -item ? tab(at: drag.location.y) : nav.tab
-                    // One animation for everything; the page itself
-                    // switches without one (see RootView).
+                    // The page switches at once; the rail springs back.
+                    var now = Transaction()
+                    now.disablesAnimations = true
+                    withTransaction(now) { nav.tab = picked }
                     withAnimation(spring) {
-                        nav.tab = picked
                         pressing = false
                         hovered = nil
                         showLabels = false

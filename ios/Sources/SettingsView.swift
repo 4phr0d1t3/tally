@@ -5,6 +5,14 @@ struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
 
+    /// "Tally 0.1.0 (42)": the build number is the workflow's run.
+    private static let version: String = {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "Tally \(short) (\(build))"
+    }()
+
     var body: some View {
         @Bindable var nav = nav
         NavigationStack(path: $nav.settingsPath) {
@@ -19,6 +27,8 @@ struct SettingsView: View {
                 Section {
                     NavigationLink("Categories", value: Page.categories)
                     NavigationLink("Types", value: Page.types)
+                } footer: {
+                    Text(verbatim: Self.version)
                 }
             }
             .navigationTitle("Settings")
