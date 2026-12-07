@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The total balance, and each wallet with its own. Tap one to edit it;
-/// Edit lets them be dragged into another order.
+/// the reorder button (↑↓) lets them be dragged into another order.
 struct WalletsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
@@ -38,9 +38,12 @@ struct WalletsView: View {
                     .onMove(perform: store.moveWallets)
                 }
             }
+            .environment(\.editMode, .constant(nav.reordering ? .active : .inactive))
             .navigationTitle("Wallets")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { EditButton() }
+                if !nav.rail {
+                    ToolbarItem(placement: .topBarLeading) { ReorderButton() }
+                }
                 PlusItem(nav: nav, sheet: .newWallet)
             }
         }

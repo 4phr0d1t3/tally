@@ -10,6 +10,16 @@ final class Store {
     private(set) var period: Period = .month
     private(set) var anchor: Day
     private(set) var days: [DayGroup] = []
+
+    /// Searching every movement instead of showing a period.
+    private(set) var searching = false
+    private(set) var query = ""
+    private(set) var results: [DayGroup] = []
+    /// Every movement, while searching.
+    private var everything: [DayGroup] = []
+
+    /// What the movements list shows.
+    var shownDays: [DayGroup] { searching ? results : days }
     private(set) var wallets: [WalletInfo] = []
     private(set) var categories: [CategoryInfo] = []
     private(set) var groups: [GroupInfo] = []
@@ -44,6 +54,66 @@ final class Store {
         weekStart = book.weekStart()
         defaultExpense = book.defaultCategory(kind: .expense) ?? 0
         defaultIncome = book.defaultCategory(kind: .income) ?? 0
+        if searching {
+            everything = book.days(period: .all, anchor: anchor)
+            refreshSearch()
+        }
+    }
+
+    // MARK: Search
+
+    func startSearch() {
+        everything = book.days(period: .all, anchor: anchor)
+        query = ""
+        results = []
+        searching = true
+    }
+
+    func endSearch() {
+        searching = false
+        query = ""
+        results = []
+        everything = []
+    }
+
+    func setQuery(_ text: String) {
+        query = text
+        refreshSearch()
+    }
+
+    /// The days with movements that match, each with the total of those.
+    private func refreshSearch() {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else {
+            results = []
+            return
+        }
+        // "350" finds $350.50 and "1,200" finds $1,200.00: digits only.
+        let digits = q.filter(\.isNumber)
+        results = everything.compactMap { day in
+            let found = day.movements.filter { matches($0, q, digits) }
+            guard !found.isEmpty else { return nil }
+            let total = found.reduce(Int64(0)) { sum, m in
+                switch m.kind {
+                case .income: sum + m.amountCents
+                case .expense: sum - m.amountCents
+                case .transfer: sum
+                }
+            }
+            let text = book.formatMoney(cents: abs(total))
+            return DayGroup(
+                date: day.date, totalCents: total,
+                totalText: total > 0 ? "+" + text : text, movements: found)
+        }
+    }
+
+    private func matches(_ m: Movement, _ q: String, _ digits: String) -> Bool {
+        if m.name.localizedStandardContains(q) { return true }
+        if let c = m.category, c.name.localizedStandardContains(q) { return true }
+        if m.from.name.localizedStandardContains(q) { return true }
+        if let to = m.to, to.name.localizedStandardContains(q) { return true }
+        if !digits.isEmpty, m.amountText.filter(\.isNumber).contains(digits) { return true }
+        return false
     }
 
     // MARK: Period

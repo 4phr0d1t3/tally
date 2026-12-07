@@ -63,6 +63,9 @@ final class Nav {
 
     var canGoBack: Bool { tab == .settings && !settingsPath.isEmpty }
 
+    /// Wallets: dragging rows into another order.
+    var reordering = false
+
     func back() {
         if !settingsPath.isEmpty { settingsPath.removeLast() }
     }
@@ -130,7 +133,8 @@ struct RootView: View {
     /// Dynamic Island above them). Unfolded, iOS reports a bar that ends
     /// above the wifi, so its value alone is not enough.
     private static func statusBottom(screenWidth: CGFloat) -> CGFloat {
-        let measured: CGFloat = screenWidth >= 600 ? 77 : 157
+        // Unfolded screenshots are at about 2x, folded ones at 3x.
+        let measured: CGFloat = screenWidth >= 600 ? 112 : 157
         let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
         if let frame = scene?.statusBarManager?.statusBarFrame,
            frame.height > 0, frame.width > 0, frame.width < screenWidth / 3 {
@@ -194,6 +198,9 @@ struct Rail: View {
             }
             if nav.canGoBack {
                 RoundButton(systemImage: "chevron.left", label: "Back") { nav.back() }
+            }
+            if nav.tab == .wallets {
+                ReorderButton()
             }
             Spacer(minLength: 0)
             RailTabs()
@@ -335,6 +342,21 @@ struct Lens: View {
         } else {
             Capsule().fill(.ultraThinMaterial)
         }
+    }
+}
+
+/// Turns dragging wallets into another order on and off; blue while on.
+struct ReorderButton: View {
+    @Environment(Nav.self) private var nav
+
+    var body: some View {
+        RoundButton(
+            systemImage: "arrow.up.arrow.down", label: "Reorder",
+            tint: nav.reordering ? .accentColor : nil
+        ) {
+            withAnimation { nav.reordering.toggle() }
+        }
+        .accessibilityAddTraits(nav.reordering ? .isSelected : [])
     }
 }
 

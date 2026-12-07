@@ -2,12 +2,12 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
-    "A credit card or a loan starts as a debt.": {
+    "+ if the wallet has money; − if you owe it, like a credit card or a loan.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una tarjeta de crédito o un préstamo empiezan como deuda."
+            "value": "+ si la cartera tiene dinero; − si lo debes, como una tarjeta de crédito o un préstamo."
           }
         }
       }
@@ -178,6 +178,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cine"
+          }
+        }
+      }
+    },
+    "Close search": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar búsqueda"
           }
         }
       }
@@ -872,6 +882,16 @@
         }
       }
     },
+    "Reorder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reordenar"
+          }
+        }
+      }
+    },
     "Restaurants": {
       "localizations": {
         "es": {
@@ -908,6 +928,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ahorro"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar"
+          }
+        }
+      }
+    },
+    "Search movements": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar movimientos"
           }
         }
       }

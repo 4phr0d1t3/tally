@@ -100,10 +100,10 @@ struct CategoriesView: View {
         .overlay {
             if sections.isEmpty && !search.isEmpty { ContentUnavailableView.search(text: search) }
         }
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
+        // On the Duo, + is in the rail.
+        .searchThenAdd(text: $search, overList: nav.rail, add: nav.rail ? nil : { nav.sheet = .newCategory })
         .navigationTitle("Categories")
         .navigationBarBackButtonHidden(nav.rail)
-        .toolbar { PlusItem(nav: nav, sheet: .newCategory) }
     }
 }
 
@@ -132,5 +132,57 @@ struct TypeHeader: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("Edit type"))
+    }
+}
+
+extension View {
+    /// Search and **+** (if `add`) as buttons of the navigation bar, **+**
+    /// on the right; in a sheet on iPhone Duo the system puts them in the
+    /// right column, under back. `overList` puts the search field over the
+    /// list instead (pages of the main screen on the Duo, whose bar buttons
+    /// would not reach the rail).
+    func searchThenAdd(text: Binding<String>, overList: Bool = false, add: (() -> Void)?) -> some View {
+        modifier(SearchThenAdd(text: text, overList: overList, add: add))
+    }
+}
+
+private struct SearchThenAdd: ViewModifier {
+    @Binding var text: String
+    let overList: Bool
+    let add: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if overList {
+            content
+                .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
+                .toolbar {
+                    if let add {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("Add", systemImage: "plus", action: add)
+                        }
+                    }
+                }
+        } else if #available(iOS 26, *) {
+            content
+                .searchable(text: $text)
+                .toolbar {
+                    DefaultToolbarItem(kind: .search, placement: .topBarTrailing)
+                    if let add {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Add", systemImage: "plus", action: add)
+                        }
+                    }
+                }
+        } else {
+            content
+                .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
+                .toolbar {
+                    if let add {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("Add", systemImage: "plus", action: add)
+                        }
+                    }
+                }
+        }
     }
 }

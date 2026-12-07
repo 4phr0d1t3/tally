@@ -154,21 +154,21 @@ struct WalletForm: View {
                         .submitLabel(.done)
                 }
                 IconSwitch(selection: $savings, options: [
-                    .init(value: false, icon: "cart.fill", color: .blue, label: "Spending"),
-                    .init(value: true, icon: "banknote.fill", color: .green, label: "Savings"),
+                    .init(value: false, icon: "cart.fill", color: .green, label: "Spending"),
+                    .init(value: true, icon: "banknote.fill", color: .blue, label: "Savings"),
                 ])
             }
             if editing == nil {
                 Section {
+                    MoneyField(cents: $cents, focus: $focus)
                     IconSwitch(selection: $debt, options: [
                         .init(value: false, icon: "plus", color: .green, label: "In your favor"),
                         .init(value: true, icon: "minus", color: .red, label: "Debt"),
                     ])
-                    MoneyField(cents: $cents, focus: $focus)
                 } header: {
                     Text("Starting balance")
                 } footer: {
-                    Text("A credit card or a loan starts as a debt.")
+                    Text("+ if the wallet has money; − if you owe it, like a credit card or a loan.")
                 }
             }
             Section("Icon") { IconGrid(selection: $icon, color: Look.color(color)) }
@@ -628,7 +628,7 @@ struct CategoryField: View {
 /// The categories by type, with a search field; a tap picks one and goes
 /// back.
 ///
-/// It always offers to create a category; one created there is picked.
+/// Its **+** creates a category, which is then picked.
 struct CategoryChoice: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -641,13 +641,6 @@ struct CategoryChoice: View {
     var body: some View {
         let sections = store.categoryGroups(matching: search)
         List {
-            Section {
-                Button {
-                    creating = true
-                } label: {
-                    Label("New category", systemImage: "plus")
-                }
-            }
             ForEach(sections, id: \.group) { section in
                 Section(store.groupName(section.group)) {
                     ForEach(section.categories, id: \.index) { c in
@@ -671,7 +664,7 @@ struct CategoryChoice: View {
                 }
             }
         }
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
+        .searchThenAdd(text: $search, add: { creating = true })
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $creating) {
@@ -710,8 +703,8 @@ struct WalletField: View {
     }
 }
 
-/// The wallets, for spending and savings apart, with a search field and a
-/// way to create one, which is then picked. A tap picks one and goes back.
+/// The wallets, for spending and savings apart, with search and **+** to
+/// create one, which is then picked. A tap picks one and goes back.
 struct WalletChoice: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
@@ -725,17 +718,10 @@ struct WalletChoice: View {
         let query = search.trimmingCharacters(in: .whitespaces)
         let found = store.wallets.filter { query.isEmpty || $0.name.localizedStandardContains(query) }
         List {
-            Section {
-                Button {
-                    creating = true
-                } label: {
-                    Label("New wallet", systemImage: "plus")
-                }
-            }
             section("Spending", found.filter { !$0.savings })
             section("Savings", found.filter(\.savings))
         }
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
+        .searchThenAdd(text: $search, add: { creating = true })
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $creating) {
