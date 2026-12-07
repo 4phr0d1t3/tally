@@ -64,20 +64,36 @@ final class Nav {
 struct RootView: View {
     @State private var nav = Nav()
     @State private var railWidth: CGFloat = 0
+    private static let statusShift: CGFloat = 6.5
 
     var body: some View {
         Group {
             if nav.rail {
-                TabPage(tab: nav.tab)
-                    // The page switches at once; only the rail animates.
-                    .transaction { $0.animation = nil }
-                    .overlay(alignment: .trailing) {
-                        Rail()
-                            .frame(width: railWidth)
-                            .frame(maxHeight: .infinity)
-                            .ignoresSafeArea(edges: .vertical)
-                            .offset(x: railWidth)
+                // Every page stays built, and only the current one shows, as
+                // in Apple's TabView: switching costs nothing (building a page
+                // on release made the rail's animation stutter), and each tab
+                // keeps its scroll and navigation.
+                ZStack {
+                    ForEach(Tab.allCases, id: \.self) { tab in
+                        let shown = tab == nav.tab
+                        TabPage(tab: tab)
+                            .opacity(shown ? 1 : 0)
+                            .allowsHitTesting(shown)
+                            .accessibilityHidden(!shown)
                     }
+                }
+                // The page switches at once; only the rail animates.
+                .transaction { $0.animation = nil }
+                .overlay(alignment: .trailing) {
+                    Rail()
+                        .frame(width: railWidth)
+                        .frame(maxHeight: .infinity)
+                        .ignoresSafeArea(edges: .vertical)
+                        // Centered under the system's time and indicators,
+                        // which sit left of the column's middle (measured on
+                        // the device; iOS does not report it).
+                        .offset(x: railWidth - Self.statusShift)
+                }
             } else {
                 TabLayout()
             }
