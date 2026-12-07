@@ -1,5 +1,10 @@
 import SwiftUI
 
+/// The text fields of a form, to know which one has the keyboard.
+enum FormField: Hashable {
+    case amount, name
+}
+
 // MARK: Movement
 
 struct MovementForm: View {
@@ -17,7 +22,7 @@ struct MovementForm: View {
     @State private var loaded = false
     @State private var error: String?
     @State private var confirmDelete = false
-    @FocusState private var amountFocused: Bool
+    @FocusState private var focus: FormField?
 
     var body: some View {
         Form {
@@ -32,8 +37,10 @@ struct MovementForm: View {
                 .listRowInsets(EdgeInsets())
             }
             Section {
-                MoneyField(cents: $cents, focus: $amountFocused)
+                MoneyField(cents: $cents, focus: $focus)
                 TextField("Description", text: $name)
+                    .focused($focus, equals: .name)
+                    .submitLabel(.done)
             }
             Section {
                 if kind == .transfer {
@@ -65,11 +72,7 @@ struct MovementForm: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
-            FormToolbar(cancel: { dismiss() }, save: save)
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { amountFocused = false }
-            }
+            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil ? nil : { focus = nil })
         }
         .confirmationDialog("Delete this movement?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: delete)
@@ -92,7 +95,7 @@ struct MovementForm: View {
             to = m.to ?? to
             date = m.date.date
         } else {
-            amountFocused = true
+            focus = .amount
         }
     }
 
@@ -134,19 +137,22 @@ struct WalletForm: View {
     @State private var loaded = false
     @State private var error: String?
     @State private var confirmArchive = false
-    @FocusState private var amountFocused: Bool
+    @FocusState private var focus: FormField?
 
     var body: some View {
         Form {
             Section {
                 HStack(spacing: 12) {
                     Badge(icon: icon, color: Look.color(color), size: 44)
-                    TextField("Name", text: $name).font(.title3)
+                    TextField("Name", text: $name)
+                        .font(.title3)
+                        .focused($focus, equals: .name)
+                        .submitLabel(.done)
                 }
             }
             if editing == nil {
                 Section {
-                    MoneyField(cents: $cents, focus: $amountFocused)
+                    MoneyField(cents: $cents, focus: $focus)
                     Toggle("It's a debt", isOn: $debt)
                 } header: {
                     Text("Starting balance")
@@ -168,11 +174,7 @@ struct WalletForm: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
-            FormToolbar(cancel: { dismiss() }, save: save)
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { amountFocused = false }
-            }
+            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil ? nil : { focus = nil })
         }
         .confirmationDialog("Archive this wallet?", isPresented: $confirmArchive, titleVisibility: .visible) {
             Button("Archive", role: .destructive, action: archive)
@@ -220,13 +222,17 @@ struct CategoryForm: View {
     @State private var loaded = false
     @State private var error: String?
     @State private var confirmArchive = false
+    @FocusState private var focus: FormField?
 
     var body: some View {
         Form {
             Section {
                 HStack(spacing: 12) {
                     Badge(icon: icon, color: store.groupColor(group), size: 44)
-                    TextField("Name", text: $name).font(.title3)
+                    TextField("Name", text: $name)
+                        .font(.title3)
+                        .focused($focus, equals: .name)
+                        .submitLabel(.done)
                 }
                 Picker("Type", selection: $group) {
                     ForEach(store.groups, id: \.index) { g in
@@ -245,7 +251,10 @@ struct CategoryForm: View {
         }
         .navigationTitle(editing == nil ? "New category" : "Category")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { FormToolbar(cancel: { dismiss() }, save: save) }
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil ? nil : { focus = nil })
+        }
         .confirmationDialog("Archive this category?", isPresented: $confirmArchive, titleVisibility: .visible) {
             Button("Archive", role: .destructive, action: archive)
         }
@@ -291,11 +300,14 @@ struct GroupForm: View {
     @State private var color: UInt8 = 0
     @State private var loaded = false
     @State private var error: String?
+    @FocusState private var focus: FormField?
 
     var body: some View {
         Form {
             Section {
                 TextField("Name", text: $name, prompt: Text(Look.groupName(group.index)))
+                    .focused($focus, equals: .name)
+                    .submitLabel(.done)
             } footer: {
                 Text("Leave it empty for the default name.")
             }
@@ -303,7 +315,10 @@ struct GroupForm: View {
         }
         .navigationTitle("Type")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { FormToolbar(cancel: { dismiss() }, save: save) }
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil ? nil : { focus = nil })
+        }
         .errorAlert($error)
         .onAppear {
             guard !loaded else { return }
@@ -321,10 +336,12 @@ struct GroupForm: View {
 
 // MARK: Pieces
 
-/// Cancel on the left; save, in green, on the right.
+/// Cancel; save, in green; and while a field has the keyboard, a button to
+/// put it away, next to the other two (on iPhone Duo, in the system's column).
 struct FormToolbar: ToolbarContent {
     let cancel: () -> Void
     let save: () -> Void
+    var hideKeyboard: (() -> Void)?
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
@@ -334,14 +351,25 @@ struct FormToolbar: ToolbarContent {
             Button("Save", systemImage: "checkmark", action: save)
                 .tint(.green)
         }
+        if let hideKeyboard {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Hide keyboard", systemImage: "keyboard.chevron.compact.down", action: hideKeyboard)
+            }
+        }
     }
 }
 
-/// An amount typed as in a cash register: digits fill from the right.
+/// An amount typed as in a cash register: each digit enters on the right
+/// and the rest move left (0.00, 0.01, 0.12, 1.23... 123,456.78).
+///
+/// The field keeps its own text and rewrites it after every keystroke:
+/// SwiftUI does not redraw a field that is being edited when its text is
+/// only computed from `cents`.
 struct MoneyField: View {
     @Environment(Store.self) private var store
     @Binding var cents: Int64
-    var focus: FocusState<Bool>.Binding
+    var focus: FocusState<FormField?>.Binding
+    @State private var text = ""
 
     var body: some View {
         let currency = store.currency
@@ -350,13 +378,9 @@ struct MoneyField: View {
                 Text(currency.prefix.trimmingCharacters(in: .whitespaces))
                     .foregroundStyle(.secondary)
             }
-            TextField(
-                store.book.formatNumber(cents: 0),
-                text: Binding(
-                    get: { cents == 0 ? "" : store.book.formatNumber(cents: cents) },
-                    set: { cents = typedCents(text: $0) }))
+            TextField(store.book.formatNumber(cents: 0), text: $text)
                 .keyboardType(.numberPad)
-                .focused(focus)
+                .focused(focus, equals: .amount)
             if !currency.suffix.isEmpty {
                 Text(currency.suffix.trimmingCharacters(in: .whitespaces))
                     .foregroundStyle(.secondary)
@@ -364,6 +388,22 @@ struct MoneyField: View {
         }
         .font(.title2.weight(.semibold))
         .monospacedDigit()
+        .onAppear { text = shown(cents) }
+        .onChange(of: text) { _, typed in
+            let value = typedCents(text: typed)
+            if value != cents { cents = value }
+            let tidy = shown(value)
+            if tidy != typed { text = tidy }
+        }
+        .onChange(of: cents) { _, value in
+            let tidy = shown(value)
+            if tidy != text { text = tidy }
+        }
+    }
+
+    /// Empty for zero, so the placeholder shows.
+    private func shown(_ value: Int64) -> String {
+        value == 0 ? "" : store.book.formatNumber(cents: value)
     }
 }
 
@@ -382,28 +422,25 @@ struct WalletPicker: View {
 }
 
 struct IconGrid: View {
+    static let size: CGFloat = 44
+
     @Binding var selection: UInt8
     let color: Color
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.size), spacing: 14)], spacing: 14) {
             // The last icon is the transfers' own.
             ForEach(0..<(Look.icons.count - 1), id: \.self) { i in
                 let icon = UInt8(i)
-                let selected = selection == icon
                 Button {
                     selection = icon
                 } label: {
-                    Image(systemName: Look.icons[i])
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(selected ? Color.white : color)
-                        .frame(width: 44, height: 44)
-                        .background(selected ? color : color.opacity(0.15), in: Circle())
+                    Badge(icon: icon, color: color, size: Self.size, filled: selection == icon)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
     }
 }
 
@@ -411,7 +448,7 @@ struct ColorGrid: View {
     @Binding var selection: UInt8
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: IconGrid.size), spacing: 14)], spacing: 14) {
             ForEach(0..<Look.palette.count, id: \.self) { i in
                 let index = UInt8(i)
                 Button {
@@ -419,11 +456,10 @@ struct ColorGrid: View {
                 } label: {
                     Circle()
                         .fill(Look.palette[i])
-                        .frame(width: 44, height: 44)
+                        .frame(width: IconGrid.size, height: IconGrid.size)
                         .overlay {
                             if selection == index {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 17, weight: .bold))
+                                Glyph(name: "checkmark", size: IconGrid.size)
                                     .foregroundStyle(.white)
                             }
                         }
@@ -431,7 +467,7 @@ struct ColorGrid: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
     }
 }
 

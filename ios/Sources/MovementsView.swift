@@ -31,18 +31,17 @@ struct MovementsView: View {
                         description: Text("Movements you add show up here."))
                 }
             }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) { PeriodControl() }
-                PlusItem(nav: nav, sheet: .newMovement)
-            }
+            .toolbar(.hidden, for: .navigationBar)
+            .topBar { PeriodBar() }
         }
     }
 }
 
-/// Previous, the period's name (tap to pick another), next.
-struct PeriodControl: View {
+/// Previous, the period's name (tap to pick another), next; and **+** when
+/// the Duo's rail is not there to hold it. Round buttons like every other.
+struct PeriodBar: View {
     @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
 
     private static let choices: [(LocalizedStringKey, Period)] = [
         ("Day", .day),
@@ -55,10 +54,11 @@ struct PeriodControl: View {
     ]
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button("Previous", systemImage: "chevron.left") { store.shift(-1) }
-                .labelStyle(.iconOnly)
+        HStack(spacing: 12) {
+            RoundButton(systemImage: "chevron.left", label: "Previous") { store.shift(-1) }
                 .disabled(!store.canShift)
+                .opacity(store.canShift ? 1 : 0.4)
+            Spacer(minLength: 0)
             Menu {
                 Picker("Period", selection: Binding(get: { store.period }, set: { store.setPeriod($0) })) {
                     ForEach(Self.choices.indices, id: \.self) { i in
@@ -66,15 +66,38 @@ struct PeriodControl: View {
                     }
                 }
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: 6) {
                     Text(store.periodTitle).font(.headline).lineLimit(1)
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold))
                 }
                 .foregroundStyle(.primary)
+                .padding(.horizontal, 16)
+                .frame(height: RoundButton.size)
+                .glass(Capsule())
             }
-            Button("Next", systemImage: "chevron.right") { store.shift(1) }
-                .labelStyle(.iconOnly)
+            Spacer(minLength: 0)
+            RoundButton(systemImage: "chevron.right", label: "Next") { store.shift(1) }
                 .disabled(!store.canShift)
+                .opacity(store.canShift ? 1 : 0.4)
+            if !nav.rail {
+                RoundButton(systemImage: "plus", label: "Add") { nav.sheet = .newMovement }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+}
+
+extension View {
+    /// A bar over the top of a scrolling page. On iOS 26 the content fades
+    /// under it as under the system's bars.
+    @ViewBuilder
+    func topBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        let content = bar()
+        if #available(iOS 26, *) {
+            safeAreaBar(edge: .top) { content }
+        } else {
+            safeAreaInset(edge: .top) { content.background(.bar) }
         }
     }
 }

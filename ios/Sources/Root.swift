@@ -309,17 +309,19 @@ struct Lens: View {
     }
 }
 
+/// A round glass button, as big as the system's own in the Duo's column.
 struct RoundButton: View {
+    static let size: CGFloat = 48
+
     let systemImage: String
     let label: LocalizedStringKey
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.title3.weight(.semibold))
+            Glyph(name: systemImage, size: Self.size)
                 .foregroundStyle(.primary)
-                .frame(width: 48, height: 48)
+                .frame(width: Self.size, height: Self.size)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

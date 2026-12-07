@@ -14,10 +14,11 @@
 //! | 25     | group    | u8 (categories only; 0 for wallets) |
 //! | 26     | icon     | u8, index into the UI's icon set    |
 //! | 27     | color    | u8 (wallets only; categories use their group's) |
-//! | 28..32 | reserved | zero                                |
+//! | 28..30 | order    | u16, where the user put it in the list |
+//! | 30..32 | reserved | zero                                |
 //!
-//! Icon and color were reserved bytes before, so older files read as icon 0
-//! and color 0.
+//! Icon, color and order were reserved bytes before, so older files read as
+//! icon 0, color 0 and order 0 (lists then fall back to the index).
 
 use std::io;
 use std::path::Path;
@@ -90,6 +91,8 @@ pub struct Item {
     pub icon: u8,
     /// Index into the UI's wallet colors.
     pub color: u8,
+    /// Position the user chose; ties keep the index order.
+    pub order: u16,
 }
 
 impl Item {
@@ -102,6 +105,7 @@ impl Item {
             flags: 0,
             icon: 0,
             color: 0,
+            order: 0,
         }
     }
 
@@ -143,6 +147,7 @@ impl Item {
         b[NAME_MAX + 1] = self.group as u8;
         b[NAME_MAX + 2] = self.icon;
         b[NAME_MAX + 3] = self.color;
+        b[NAME_MAX + 4..NAME_MAX + 6].copy_from_slice(&self.order.to_le_bytes());
         b
     }
 
@@ -155,6 +160,7 @@ impl Item {
             group: Group::from_u8(b[NAME_MAX + 1]),
             icon: b[NAME_MAX + 2],
             color: b[NAME_MAX + 3],
+            order: u16::from_le_bytes([b[NAME_MAX + 4], b[NAME_MAX + 5]]),
         })
     }
 }
@@ -324,6 +330,20 @@ mod tests {
         b[NAME_MAX + 2..].fill(0);
         let item = Item::from_bytes(&b).unwrap();
         assert_eq!((item.icon, item.color), (0, 0));
+    }
+
+    #[test]
+    fn order_roundtrips_and_old_slots_read_as_0() {
+        let mut item = Item::new("Bank");
+        item.order = 513;
+        let back = Item::from_bytes(&item.to_bytes()).unwrap();
+        assert_eq!(back.order, 513);
+        assert_eq!(
+            Item::from_bytes(&Item::new("Old").to_bytes())
+                .unwrap()
+                .order,
+            0
+        );
     }
 
     #[test]

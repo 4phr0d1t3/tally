@@ -15,6 +15,7 @@ final class Store {
     private(set) var groups: [GroupInfo] = []
     private(set) var balanceText = ""
     private(set) var currencyIndex: UInt8 = 0
+    private(set) var weekStart: WeekStart = .monday
     let currencies: [CurrencyInfo]
 
     /// Opens the data in Application Support/Tally, creating it on first
@@ -34,6 +35,7 @@ final class Store {
         groups = book.groups()
         balanceText = book.balanceText()
         currencyIndex = book.currencyIndex()
+        weekStart = book.weekStart()
     }
 
     // MARK: Period
@@ -82,6 +84,18 @@ final class Store {
     func setCurrency(_ index: UInt8) {
         try? book.setCurrency(index: index)
         reload()
+    }
+
+    func setWeekStart(_ start: WeekStart) {
+        try? book.setWeekStart(start: start)
+        reload()
+    }
+
+    /// Puts the wallets in their new order after a drag in the list.
+    func moveWallets(from source: IndexSet, to destination: Int) {
+        var order = wallets.map(\.index)
+        order.move(fromOffsets: source, toOffset: destination)
+        run { try $0.reorderWallets(order: order) }
     }
 
     /// The user's name for a group, or its default one, translated.

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The total balance, and each wallet with its own. Tap one to edit it.
+/// The total balance, and each wallet with its own. Tap one to edit it;
+/// Edit lets them be dragged into another order.
 struct WalletsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
@@ -35,10 +36,14 @@ struct WalletsView: View {
                         }
                         .tint(.primary)
                     }
+                    .onMove(perform: store.moveWallets)
                 }
             }
             .navigationTitle("Wallets")
-            .toolbar { PlusItem(nav: nav, sheet: .newWallet) }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { EditButton() }
+                PlusItem(nav: nav, sheet: .newWallet)
+            }
         }
     }
 }

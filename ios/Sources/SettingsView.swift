@@ -13,6 +13,11 @@ struct SettingsView: View {
         return "Tally \(short) (\(build))"
     }()
 
+    /// The name of a weekday, 1 being Sunday as in `Calendar`.
+    private static func day(_ weekday: Int) -> String {
+        Calendar.current.standaloneWeekdaySymbols[weekday - 1].localizedCapitalized
+    }
+
     var body: some View {
         @Bindable var nav = nav
         NavigationStack(path: $nav.settingsPath) {
@@ -23,6 +28,12 @@ struct SettingsView: View {
                         Text(verbatim: "\(c.code)  \((c.prefix + c.suffix).trimmingCharacters(in: .whitespaces))")
                             .tag(UInt8(i))
                     }
+                }
+                Picker("Week starts on", selection: Binding(get: { store.weekStart }, set: { store.setWeekStart($0) })) {
+                    // The system's names for the days, in the user's language.
+                    Text(Self.day(2)).tag(WeekStart.monday)
+                    Text(Self.day(1)).tag(WeekStart.sunday)
+                    Text(Self.day(7)).tag(WeekStart.saturday)
                 }
                 Section {
                     NavigationLink("Categories", value: Page.categories)

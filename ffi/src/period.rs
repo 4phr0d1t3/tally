@@ -1,7 +1,7 @@
 //! Which days the movements list shows: a day, week, month, year, the last
 //! N days, or everything, around an anchor day.
 
-use chrono::{Datelike, Days, Months, NaiveDate};
+use chrono::{Datelike, Days, Months, NaiveDate, Weekday};
 
 /// How much of the ledger the movements list shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -21,15 +21,19 @@ pub enum Period {
 pub const DAYS_MAX: u32 = 3650;
 
 /// First and last day of `period` around `anchor`, or `None` for
-/// everything. Weeks start on Monday.
+/// everything. Weeks start on `week_start`.
 #[must_use]
-pub fn range(period: Period, anchor: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
+pub fn range(
+    period: Period,
+    anchor: NaiveDate,
+    week_start: Weekday,
+) -> Option<(NaiveDate, NaiveDate)> {
     let a = anchor;
     Some(match period {
         Period::Day => (a, a),
         Period::Week => {
-            let monday = a - Days::new(a.weekday().num_days_from_monday().into());
-            (monday, monday + Days::new(6))
+            let first = a - Days::new(a.weekday().days_since(week_start).into());
+            (first, first + Days::new(6))
         }
         Period::Month => {
             let first = a.with_day(1)?;
@@ -48,8 +52,8 @@ pub fn range(period: Period, anchor: NaiveDate) -> Option<(NaiveDate, NaiveDate)
 }
 
 #[must_use]
-pub fn contains(period: Period, anchor: NaiveDate, date: NaiveDate) -> bool {
-    range(period, anchor).is_none_or(|(first, last)| first <= date && date <= last)
+pub fn contains(period: Period, anchor: NaiveDate, week_start: Weekday, date: NaiveDate) -> bool {
+    range(period, anchor, week_start).is_none_or(|(first, last)| first <= date && date <= last)
 }
 
 /// The anchor of the period `delta` periods before (negative) or after the
@@ -95,25 +99,39 @@ mod tests {
     fn periods_cover_the_right_days() {
         // Thursday.
         let a = date(2026, 11, 19);
-        assert_eq!(range(Period::Day, a), Some((a, a)));
+        let mon = Weekday::Mon;
+        assert_eq!(range(Period::Day, a, mon), Some((a, a)));
         assert_eq!(
-            range(Period::Week, a),
+            range(Period::Week, a, mon),
             Some((date(2026, 11, 16), date(2026, 11, 22)))
         );
         assert_eq!(
-            range(Period::Month, date(2024, 2, 10)),
+            range(Period::Week, a, Weekday::Sun),
+            Some((date(2026, 11, 15), date(2026, 11, 21)))
+        );
+        assert_eq!(
+            range(Period::Week, a, Weekday::Sat),
+            Some((date(2026, 11, 14), date(2026, 11, 20)))
+        );
+        // A Saturday starts its own week.
+        assert_eq!(
+            range(Period::Week, date(2026, 11, 21), Weekday::Sat),
+            Some((date(2026, 11, 21), date(2026, 11, 27)))
+        );
+        assert_eq!(
+            range(Period::Month, date(2024, 2, 10), mon),
             Some((date(2024, 2, 1), date(2024, 2, 29)))
         );
         assert_eq!(
-            range(Period::Year, a),
+            range(Period::Year, a, mon),
             Some((date(2026, 1, 1), date(2026, 12, 31)))
         );
         assert_eq!(
-            range(Period::LastDays { days: 7 }, a),
+            range(Period::LastDays { days: 7 }, a, mon),
             Some((date(2026, 11, 13), a))
         );
-        assert_eq!(range(Period::All, a), None);
-        assert!(contains(Period::All, a, date(1990, 1, 1)));
+        assert_eq!(range(Period::All, a, mon), None);
+        assert!(contains(Period::All, a, mon, date(1990, 1, 1)));
     }
 
     #[test]

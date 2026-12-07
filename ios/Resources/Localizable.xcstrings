@@ -462,6 +462,16 @@
         }
       }
     },
+    "Hide keyboard": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar teclado"
+          }
+        }
+      }
+    },
     "Housing": {
       "localizations": {
         "es": {
@@ -1038,6 +1048,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Semana"
+          }
+        }
+      }
+    },
+    "Week starts on": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La semana empieza el"
           }
         }
       }

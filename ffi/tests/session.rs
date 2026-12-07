@@ -1,7 +1,9 @@
 //! A whole session through the API Swift uses: first launch, movements,
 //! wallets, categories, currency, and reopening.
 
-use tally_ffi::{Book, BookError, Day, DefaultCategory, Defaults, MoveKind, MovementInput, Period};
+use tally_ffi::{
+    Book, BookError, Day, DefaultCategory, Defaults, MoveKind, MovementInput, Period, WeekStart,
+};
 
 fn defaults() -> Defaults {
     Defaults {
@@ -104,14 +106,27 @@ fn a_whole_session() {
     t.archive_wallet(bank).unwrap();
     assert_eq!(t.archive_wallet(0), Err(BookError::LastWallet));
 
+    // A new wallet goes last; reordering sticks.
+    let card = t.add_wallet("Card".into(), 2, 1, 0).unwrap();
+    let names = |t: &Book| t.wallets().into_iter().map(|w| w.name).collect::<Vec<_>>();
+    assert_eq!(names(&t), ["Cash", "Card"]);
+    t.reorder_wallets(vec![card, 0]).unwrap();
+    assert_eq!(names(&t), ["Card", "Cash"]);
+    t.update_wallet(card, "Visa".into(), 2, 1).unwrap();
+    assert_eq!(names(&t), ["Visa", "Cash"]);
+
+    assert_eq!(t.week_start(), WeekStart::Monday);
+    t.set_week_start(WeekStart::Sunday).unwrap();
+
     t.set_currency(2).unwrap();
     assert_eq!(t.format_money(-123_000), "-1.230,00 €");
     drop(t);
 
     // Everything is still there after reopening.
     let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
-    assert_eq!(t.wallets().len(), 1);
+    assert_eq!(names(&t), ["Visa", "Cash"]);
     assert_eq!(t.currency_index(), 2);
+    assert_eq!(t.week_start(), WeekStart::Sunday);
     assert_eq!(t.balance(), 50_000);
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();

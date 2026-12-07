@@ -18,6 +18,41 @@ pub enum MoveKind {
     Transfer,
 }
 
+/// The first day of a week.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum WeekStart {
+    Monday,
+    Sunday,
+    Saturday,
+}
+
+impl WeekStart {
+    /// As the settings file stores it.
+    pub(crate) fn from_u8(value: u8) -> Self {
+        match value {
+            1 => Self::Sunday,
+            2 => Self::Saturday,
+            _ => Self::Monday,
+        }
+    }
+
+    pub(crate) fn to_u8(self) -> u8 {
+        match self {
+            Self::Monday => 0,
+            Self::Sunday => 1,
+            Self::Saturday => 2,
+        }
+    }
+
+    pub(crate) fn weekday(self) -> chrono::Weekday {
+        match self {
+            Self::Monday => chrono::Weekday::Mon,
+            Self::Sunday => chrono::Weekday::Sun,
+            Self::Saturday => chrono::Weekday::Sat,
+        }
+    }
+}
+
 /// One movement as the list shows it.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct Movement {

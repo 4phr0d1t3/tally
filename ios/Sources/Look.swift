@@ -88,17 +88,38 @@ extension Color {
 }
 
 /// A white icon on a colored circle.
+///
+/// `filled: false` is the same icon in its color on a pale circle, for
+/// pickers.
 struct Badge: View {
     let icon: UInt8
     let color: Color
     var size: CGFloat = 32
+    var filled = true
 
     var body: some View {
-        Image(systemName: Look.symbol(icon))
-            .font(.system(size: size * 0.47, weight: .semibold))
-            .foregroundStyle(.white)
+        Glyph(name: Look.symbol(icon), size: size)
+            .foregroundStyle(filled ? Color.white : color)
             .frame(width: size, height: size)
-            .background(color, in: Circle())
+            .background(filled ? color : color.opacity(0.18), in: Circle())
+    }
+}
+
+/// An SF Symbol fitted in a square that is a fixed part of its circle, so
+/// every icon looks the same size in every circle of the app (badges,
+/// pickers, buttons), whatever the symbol's shape.
+struct Glyph: View {
+    static let ratio: CGFloat = 0.46
+
+    let name: String
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: name)
+            .resizable()
+            .scaledToFit()
+            .fontWeight(.semibold)
+            .frame(width: size * Self.ratio, height: size * Self.ratio)
     }
 }
 

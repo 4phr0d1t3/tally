@@ -12,7 +12,7 @@ use crate::dates::{from_day, local_date, now, timestamp_on, to_day, today};
 use crate::error::{BookError, Result};
 use crate::model::{
     CategoryInfo, CurrencyInfo, Day, DayGroup, Defaults, GroupInfo, MoveKind, Movement,
-    MovementInput, WalletInfo, move_kind,
+    MovementInput, WalletInfo, WeekStart, move_kind,
 };
 use crate::period::{self, Period};
 
@@ -95,11 +95,12 @@ impl Book {
     pub fn days(&self, period: Period, anchor: Day) -> Vec<DayGroup> {
         let s = self.lock();
         let anchor = from_day(anchor).unwrap_or_else(today);
+        let week = s.week_start();
         let mut live: Vec<(NaiveDate, usize, &Record)> = s
             .ledger
             .live()
             .map(|(i, r)| (local_date(r.timestamp), i, r))
-            .filter(|(d, _, _)| period::contains(period, anchor, *d))
+            .filter(|(d, _, _)| period::contains(period, anchor, week, *d))
             .collect();
         // Same second: the one added last goes first.
         live.sort_unstable_by_key(|&(_, i, r)| std::cmp::Reverse((r.timestamp, i)));
@@ -123,7 +124,8 @@ impl Book {
 
     /// First and last day of `period` around `anchor`; `None` for everything.
     pub fn period_range(&self, period: Period, anchor: Day) -> Option<Vec<Day>> {
-        let (first, last) = period::range(period, from_day(anchor)?)?;
+        let week = self.lock().week_start();
+        let (first, last) = period::range(period, from_day(anchor)?, week)?;
         Some(vec![to_day(first), to_day(last)])
     }
 
@@ -144,10 +146,40 @@ impl Book {
         s.settings.currency().format(s.ledger.balance())
     }
 
-    /// Wallets that are not archived.
+    /// Wallets that are not archived, in the order the user gave them.
     pub fn wallets(&self) -> Vec<WalletInfo> {
         let s = self.lock();
-        s.wallets.active().map(|(i, _)| s.wallet(i)).collect()
+        let mut active: Vec<(u16, u16)> = s.wallets.active().map(|(i, w)| (w.order, i)).collect();
+        active.sort_unstable();
+        active.into_iter().map(|(_, i)| s.wallet(i)).collect()
+    }
+
+    /// Puts the wallets in this order: `order` lists their indices, first
+    /// to last. Only the wallets that change place are rewritten.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown wallet, or I/O failures.
+    pub fn reorder_wallets(&self, order: Vec<u16>) -> Result<()> {
+        let mut s = self.lock();
+        for (position, &index) in (0..=u16::MAX).zip(&order) {
+            let item = s.wallets.get(index).ok_or(BookError::NotFound)?;
+            if item.order != position {
+                let mut item = item.clone();
+                item.order = position;
+                s.wallets.update(index, item)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn week_start(&self) -> WeekStart {
+        WeekStart::from_u8(self.lock().settings.week_start())
+    }
+
+    /// # Errors
+    /// I/O failures.
+    pub fn set_week_start(&self, start: WeekStart) -> Result<()> {
+        Ok(self.lock().settings.set_week_start(start.to_u8())?)
     }
 
     /// Categories that are not archived, by group ("Other" last), then in
@@ -285,7 +317,15 @@ impl Book {
         if name.is_empty() {
             return Err(BookError::EmptyName);
         }
-        let index = s.wallets.add(Item::new(name).with_look(icon, color))?;
+        // Last in the list.
+        let mut item = Item::new(name).with_look(icon, color);
+        item.order = s
+            .wallets
+            .active()
+            .map(|(_, w)| w.order.saturating_add(1))
+            .max()
+            .unwrap_or(0);
+        let index = s.wallets.add(item)?;
         if starting_cents != 0 {
             let kind = if starting_cents > 0 {
                 Kind::Income
@@ -310,9 +350,11 @@ impl Book {
         if name.is_empty() {
             return Err(BookError::EmptyName);
         }
-        let flags = s.wallets.get(index).ok_or(BookError::NotFound)?.flags;
+        let old = s.wallets.get(index).ok_or(BookError::NotFound)?;
+        let (flags, order) = (old.flags, old.order);
         let mut item = Item::new(name).with_look(icon, color);
         item.flags = flags;
+        item.order = order;
         Ok(s.wallets.update(index, item)?)
     }
 
@@ -374,6 +416,10 @@ impl Book {
 }
 
 impl State {
+    fn week_start(&self) -> chrono::Weekday {
+        WeekStart::from_u8(self.settings.week_start()).weekday()
+    }
+
     fn record(&self, index: u64) -> Result<Record> {
         let r = self
             .ledger
