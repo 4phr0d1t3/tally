@@ -69,6 +69,8 @@ struct RootView: View {
         Group {
             if nav.rail {
                 TabPage(tab: nav.tab)
+                    // The page switches at once; only the rail animates.
+                    .transaction { $0.animation = nil }
                     .overlay(alignment: .trailing) {
                         Rail()
                             .frame(width: railWidth)
@@ -158,6 +160,9 @@ struct Rail: View {
 /// The tabs, as icons. A tap picks one. Holding the thumb on them lifts the
 /// bar and a glass lens follows the finger, picking where it is let go;
 /// held for a moment, each name shows under its icon.
+///
+/// The selection is a circle with the same margin on every side, so the
+/// bar's round ends are concentric with it.
 struct RailTabs: View {
     @Environment(Nav.self) private var nav
     @State private var pressing = false
@@ -167,26 +172,29 @@ struct RailTabs: View {
     /// One tick per haptic: the touch, then each tab the finger moves to.
     @State private var ticks = 0
 
-    /// Width of an item; the bar is this plus the padding on each side.
-    private let slot: CGFloat = 42
-    private let padding: CGFloat = 2
+    /// The selection circle; the bar is this plus the margin on each side:
+    /// as wide as the system's buttons in this column.
+    private let item: CGFloat = 42
+    private let margin: CGFloat = 3
+    private let gap: CGFloat = 8
     private let tabs = Tab.allCases
     private let spring = Animation.spring(response: 0.35, dampingFraction: 0.75)
 
-    private var slotHeight: CGFloat { showLabels ? 64 : 50 }
+    private var itemHeight: CGFloat { showLabels ? 58 : item }
+    private var pitch: CGFloat { itemHeight + gap }
 
     var body: some View {
         let current = hovered ?? nav.tab
-        let y = CGFloat(tabs.firstIndex(of: current) ?? 0) * slotHeight
+        let y = CGFloat(tabs.firstIndex(of: current) ?? 0) * pitch
         ZStack(alignment: .top) {
             if !pressing {
                 Capsule()
                     .fill(Color.primary.opacity(0.12))
-                    .frame(width: slot, height: slotHeight - 8)
-                    .offset(y: y + 4)
+                    .frame(width: item, height: itemHeight)
+                    .offset(y: y)
                     .transition(.opacity)
             }
-            VStack(spacing: 0) {
+            VStack(spacing: gap) {
                 ForEach(tabs, id: \.self) { tab in
                     VStack(spacing: 3) {
                         Image(systemName: tab.icon)
@@ -201,18 +209,18 @@ struct RailTabs: View {
                         }
                     }
                     .foregroundStyle(tab == current ? Color.accentColor : Color.primary)
-                    .frame(width: slot, height: slotHeight)
+                    .frame(width: item, height: itemHeight)
                 }
             }
             if pressing {
                 Lens()
-                    .frame(width: slot + 16, height: slotHeight)
-                    .offset(y: y)
+                    .frame(width: item + 16, height: itemHeight + 6)
+                    .offset(y: y - 3)
                     .allowsHitTesting(false)
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
         }
-        .padding(padding)
+        .padding(margin)
         .contentShape(Capsule())
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -236,15 +244,19 @@ struct RailTabs: View {
                 .onEnded { drag in
                     hold?.cancel()
                     // Let go far to the left: changed their mind.
-                    let picked = drag.location.x > -slot ? tab(at: drag.location.y) : nav.tab
-                    nav.tab = picked
+                    let picked = drag.location.x > -item ? tab(at: drag.location.y) : nav.tab
+                    // One animation for everything; the page itself
+                    // switches without one (see RootView).
                     withAnimation(spring) {
+                        nav.tab = picked
                         pressing = false
                         hovered = nil
                         showLabels = false
                     }
                 })
-        .glass(Capsule())
+        // Not interactive: the press is handled here, and the system's own
+        // bounce fought with it on release.
+        .glass(Capsule(), interactive: false)
         .scaleEffect(pressing ? 1.06 : 1, anchor: .trailing)
         .sensoryFeedback(.selection, trigger: ticks)
         .accessibilityElement(children: .ignore)
@@ -259,7 +271,7 @@ struct RailTabs: View {
     }
 
     private func tab(at y: CGFloat) -> Tab {
-        let i = Int(((y - padding) / slotHeight).rounded(.down))
+        let i = Int(((y - margin + gap / 2) / pitch).rounded(.down))
         return tabs[min(max(i, 0), tabs.count - 1)]
     }
 }
@@ -285,7 +297,7 @@ struct RoundButton: View {
             Image(systemName: systemImage)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.primary)
-                .frame(width: 47, height: 47)
+                .frame(width: 48, height: 48)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -311,9 +323,9 @@ struct PlusItem: ToolbarContent {
 extension View {
     /// Liquid Glass on iOS 26, a blurred material before it.
     @ViewBuilder
-    func glass<S: Shape>(_ shape: S) -> some View {
+    func glass<S: Shape>(_ shape: S, interactive: Bool = true) -> some View {
         if #available(iOS 26, *) {
-            glassEffect(.regular.interactive(), in: shape)
+            glassEffect(.regular.interactive(interactive), in: shape)
         } else {
             background(.regularMaterial, in: shape)
         }
