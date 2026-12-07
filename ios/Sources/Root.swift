@@ -251,9 +251,10 @@ struct RailTabs: View {
                 }
             }
             if pressing {
+                // Past the selection by the same amount on every side.
                 Lens()
-                    .frame(width: item + 16, height: itemHeight + 6)
-                    .offset(y: y - 3)
+                    .frame(width: item + 12, height: itemHeight + 12)
+                    .offset(y: y - 6)
                     .allowsHitTesting(false)
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
@@ -296,7 +297,7 @@ struct RailTabs: View {
         // Not interactive: the press is handled here, and the system's own
         // bounce fought with it on release.
         .glass(Capsule(), interactive: false)
-        .scaleEffect(pressing ? 1.06 : 1, anchor: .trailing)
+        .scaleEffect(pressing ? 1.06 : 1)
         .sensoryFeedback(.selection, trigger: ticks)
         .accessibilityElement(children: .ignore)
         .accessibilityRepresentation {
