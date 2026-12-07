@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum Tab: Hashable, CaseIterable {
     case movements, wallets, settings
@@ -91,7 +92,7 @@ struct RootView: View {
                     // of the column's middle (measured on the device; iOS
                     // does not report it).
                     GeometryReader { screen in
-                        Rail()
+                        Rail(top: Self.statusBottom(screenWidth: screen.size.width) + 14)
                             .frame(width: railWidth, height: screen.size.height)
                             .position(
                                 x: screen.size.width - railWidth / 2 - Self.statusShift,
@@ -114,6 +115,19 @@ struct RootView: View {
         .sheet(item: $nav.sheet) { sheet in
             SheetView(sheet: sheet).environment(nav)
         }
+    }
+
+    /// Where the system's time and indicators end in the column, from the
+    /// top of the screen. iOS reports its status bar's frame; if that is not
+    /// a column (narrower than a third of the screen), the bottom measured on
+    /// the device: unfolded, the column has no Dynamic Island above them.
+    private static func statusBottom(screenWidth: CGFloat) -> CGFloat {
+        let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
+        if let frame = scene?.statusBarManager?.statusBarFrame,
+           frame.height > 0, frame.width > 0, frame.width < screenWidth / 3 {
+            return frame.maxY
+        }
+        return screenWidth >= 600 ? 77 : 157
     }
 
     /// The rail goes where the safe area is wider on the right than on the
@@ -157,6 +171,8 @@ struct TabPage: View {
 /// the system's own buttons in that column.
 struct Rail: View {
     @Environment(Nav.self) private var nav
+    /// Where the first button starts, from the top of the screen.
+    let top: CGFloat
 
     var body: some View {
         VStack(spacing: 12) {
@@ -169,9 +185,8 @@ struct Rail: View {
             Spacer(minLength: 0)
             RailTabs()
         }
-        // From the screen's edges. iOS does not tell apps where the time and
-        // wifi end in this column: measured on the device.
-        .padding(.top, 171)
+        // From the screen's edges.
+        .padding(.top, top)
         .padding(.bottom, 38)
         .animation(.default, value: nav.plus)
         .animation(.default, value: nav.canGoBack)
@@ -180,7 +195,7 @@ struct Rail: View {
 
 /// The tabs, as icons. A tap picks one. Holding the thumb on them lifts the
 /// bar and a glass lens follows the finger, picking where it is let go;
-/// held for a moment, each name shows under its icon.
+/// held still for most of a second, each name shows under its icon.
 ///
 /// The selection is a circle with the same margin on every side, so the
 /// bar's round ends are concentric with it.
@@ -250,7 +265,7 @@ struct RailTabs: View {
                         ticks += 1
                         withAnimation(spring) { pressing = true }
                         hold = Task {
-                            try? await Task.sleep(for: .milliseconds(350))
+                            try? await Task.sleep(for: .milliseconds(800))
                             if !Task.isCancelled && pressing {
                                 withAnimation(spring) { showLabels = true }
                             }
