@@ -69,9 +69,11 @@ struct RootView: View {
         Group {
             if nav.rail {
                 TabPage(tab: nav.tab)
-                    .overlay(alignment: .bottomTrailing) {
+                    .overlay(alignment: .trailing) {
                         Rail()
                             .frame(width: railWidth)
+                            .frame(maxHeight: .infinity)
+                            .ignoresSafeArea(edges: .vertical)
                             .offset(x: railWidth)
                     }
             } else {
@@ -127,8 +129,9 @@ struct TabPage: View {
     }
 }
 
-/// The right column on iPhone Duo: **+** and back when they apply, and the
-/// tabs at the bottom.
+/// The right column on iPhone Duo: **+** and back when they apply, right
+/// under the system's indicators, and the tabs at the bottom. Sizes match
+/// the system's own buttons in that column.
 struct Rail: View {
     @Environment(Nav.self) private var nav
 
@@ -140,44 +143,73 @@ struct Rail: View {
             if nav.canGoBack {
                 RoundButton(systemImage: "chevron.left", label: "Back") { nav.back() }
             }
+            Spacer(minLength: 0)
             RailTabs()
         }
-        .padding(.bottom, 4)
+        // From the screen's edges. iOS does not tell apps where the time and
+        // wifi end in this column: measured on the device.
+        .padding(.top, 171)
+        .padding(.bottom, 38)
         .animation(.default, value: nav.plus)
         .animation(.default, value: nav.canGoBack)
     }
 }
 
 /// The tabs, as icons. A tap picks one. Holding the thumb on them lifts the
-/// bar and the selection follows the finger, picking where it is let go;
-/// held still for a moment, the names show up on the left.
+/// bar and a glass lens follows the finger, picking where it is let go;
+/// held for a moment, each name shows under its icon.
 struct RailTabs: View {
     @Environment(Nav.self) private var nav
     @State private var pressing = false
     @State private var hovered: Tab?
     @State private var showLabels = false
     @State private var hold: Task<Void, Never>?
+    /// One tick per haptic: the touch, then each tab the finger moves to.
+    @State private var ticks = 0
 
-    private let slot: CGFloat = 56
-    private let padding: CGFloat = 4
+    /// Width of an item; the bar is this plus the padding on each side.
+    private let slot: CGFloat = 42
+    private let padding: CGFloat = 2
     private let tabs = Tab.allCases
+    private let spring = Animation.spring(response: 0.35, dampingFraction: 0.75)
+
+    private var slotHeight: CGFloat { showLabels ? 64 : 50 }
 
     var body: some View {
         let current = hovered ?? nav.tab
-        let index = CGFloat(tabs.firstIndex(of: current) ?? 0)
+        let y = CGFloat(tabs.firstIndex(of: current) ?? 0) * slotHeight
         ZStack(alignment: .top) {
-            Capsule()
-                .fill(Color.primary.opacity(pressing ? 0.2 : 0.12))
-                .frame(width: slot, height: slot)
-                .offset(y: index * slot)
+            if !pressing {
+                Capsule()
+                    .fill(Color.primary.opacity(0.12))
+                    .frame(width: slot, height: slotHeight - 8)
+                    .offset(y: y + 4)
+                    .transition(.opacity)
+            }
             VStack(spacing: 0) {
                 ForEach(tabs, id: \.self) { tab in
-                    Image(systemName: tab.icon)
-                        .symbolVariant(tab == nav.tab ? .fill : .none)
-                        .font(.title2)
-                        .foregroundStyle(tab == current ? Color.accentColor : Color.primary)
-                        .frame(width: slot, height: slot)
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.icon)
+                            .symbolVariant(tab == nav.tab ? .fill : .none)
+                            .font(.title3)
+                        if showLabels {
+                            Text(tab.title)
+                                .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                                .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .top)))
+                        }
+                    }
+                    .foregroundStyle(tab == current ? Color.accentColor : Color.primary)
+                    .frame(width: slot, height: slotHeight)
                 }
+            }
+            if pressing {
+                Lens()
+                    .frame(width: slot + 16, height: slotHeight)
+                    .offset(y: y)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
         }
         .padding(padding)
@@ -186,31 +218,35 @@ struct RailTabs: View {
             DragGesture(minimumDistance: 0)
                 .onChanged { drag in
                     if !pressing {
-                        pressing = true
+                        ticks += 1
+                        withAnimation(spring) { pressing = true }
                         hold = Task {
                             try? await Task.sleep(for: .milliseconds(350))
-                            if !Task.isCancelled && pressing { showLabels = true }
+                            if !Task.isCancelled && pressing {
+                                withAnimation(spring) { showLabels = true }
+                            }
                         }
                     }
-                    hovered = tab(at: drag.location.y)
+                    let under = tab(at: drag.location.y)
+                    if under != hovered {
+                        if hovered != nil { ticks += 1 }
+                        withAnimation(spring) { hovered = under }
+                    }
                 }
                 .onEnded { drag in
-                    // Let go far to the left: changed their mind.
-                    if drag.location.x > -slot { nav.tab = tab(at: drag.location.y) }
                     hold?.cancel()
-                    pressing = false
-                    hovered = nil
-                    showLabels = false
+                    // Let go far to the left: changed their mind.
+                    let picked = drag.location.x > -slot ? tab(at: drag.location.y) : nav.tab
+                    nav.tab = picked
+                    withAnimation(spring) {
+                        pressing = false
+                        hovered = nil
+                        showLabels = false
+                    }
                 })
         .glass(Capsule())
-        .scaleEffect(pressing ? 1.08 : 1, anchor: .trailing)
-        .overlay(alignment: .trailing) {
-            if showLabels { labels.transition(.opacity.combined(with: .move(edge: .trailing))) }
-        }
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: current)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: pressing)
-        .animation(.easeOut(duration: 0.2), value: showLabels)
-        .sensoryFeedback(.selection, trigger: hovered)
+        .scaleEffect(pressing ? 1.06 : 1, anchor: .trailing)
+        .sensoryFeedback(.selection, trigger: ticks)
         .accessibilityElement(children: .ignore)
         .accessibilityRepresentation {
             VStack {
@@ -222,28 +258,20 @@ struct RailTabs: View {
         }
     }
 
-    /// The names, each beside its icon, left of the bar.
-    private var labels: some View {
-        VStack(spacing: 0) {
-            ForEach(tabs, id: \.self) { tab in
-                Text(tab.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(tab == (hovered ?? nav.tab) ? Color.accentColor : Color.primary)
-                    .padding(.horizontal, 14)
-                    .frame(height: 38)
-                    .glass(Capsule())
-                    .frame(height: slot, alignment: .trailing)
-            }
-        }
-        .padding(.vertical, padding)
-        .fixedSize()
-        .offset(x: -(slot + padding * 2 + 10))
-        .allowsHitTesting(false)
-    }
-
     private func tab(at y: CGFloat) -> Tab {
-        let i = Int(((y - padding) / slot).rounded(.down))
+        let i = Int(((y - padding) / slotHeight).rounded(.down))
         return tabs[min(max(i, 0), tabs.count - 1)]
+    }
+}
+
+/// The selection while the thumb is down: clear glass over the icons.
+struct Lens: View {
+    var body: some View {
+        if #available(iOS 26, *) {
+            Color.clear.glassEffect(.clear, in: Capsule())
+        } else {
+            Capsule().fill(.ultraThinMaterial)
+        }
     }
 }
 
@@ -255,9 +283,9 @@ struct RoundButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.title2.weight(.semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(.primary)
-                .frame(width: 54, height: 54)
+                .frame(width: 47, height: 47)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
