@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -45,6 +46,8 @@ final class Nav {
     /// iPhone Duo: the system's bars stand on the right, and ours join them
     /// in that column.
     var rail = false
+    /// Middle of that column, in screen coordinates.
+    var railCenterX: CGFloat = 0
 
     /// What **+** opens here, if anything.
     var plus: Sheet? {
@@ -108,8 +111,9 @@ struct RootView: View {
         .background {
             GeometryReader { g in
                 Color.clear
-                    .onAppear { measure(g.safeAreaInsets) }
-                    .onChange(of: g.safeAreaInsets) { _, new in measure(new) }
+                    .onAppear { measure(g.safeAreaInsets, width: g.size.width) }
+                    .onChange(of: g.safeAreaInsets) { _, new in measure(new, width: g.size.width) }
+                    .onChange(of: g.size.width) { _, new in measure(g.safeAreaInsets, width: new) }
             }
         }
         .sheet(item: $nav.sheet) { sheet in
@@ -134,9 +138,11 @@ struct RootView: View {
 
     /// The rail goes where the safe area is wider on the right than on the
     /// left: the Dynamic Island standing on the right side.
-    private func measure(_ insets: EdgeInsets) {
+    private func measure(_ insets: EdgeInsets, width: CGFloat) {
         railWidth = insets.trailing
         nav.rail = insets.trailing > insets.leading + 8
+        let screen = width + insets.leading + insets.trailing
+        nav.railCenterX = screen - railWidth / 2 - Self.statusShift
     }
 }
 
@@ -374,8 +380,14 @@ extension View {
     }
 }
 
+/// A form in a sheet. On iPhone Duo, while the keyboard is up, a round
+/// button at the bottom of the right column (where the tabs are, right
+/// above the keyboard) puts it away; elsewhere that button goes with
+/// cancel and save (see `FormToolbar`).
 struct SheetView: View {
+    @Environment(Nav.self) private var nav
     let sheet: Sheet
+    @State private var keyboard = false
 
     var body: some View {
         NavigationStack {
@@ -388,6 +400,27 @@ struct SheetView: View {
             case .editCategory(let category): CategoryForm(editing: category)
             case .editGroup(let group): GroupForm(group: group)
             }
+        }
+        .overlay {
+            if nav.rail && keyboard {
+                // Its height stops at the keyboard.
+                GeometryReader { g in
+                    RoundButton(systemImage: "keyboard.chevron.compact.down", label: "Hide keyboard") {
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                    .position(
+                        x: nav.railCenterX - g.frame(in: .global).minX,
+                        y: g.size.height - RoundButton.size / 2 - 12)
+                }
+                .transition(.opacity)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation { keyboard = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation { keyboard = false }
         }
     }
 }

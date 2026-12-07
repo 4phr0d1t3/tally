@@ -10,6 +10,7 @@ enum FormField: Hashable {
 struct MovementForm: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(Nav.self) private var nav
     let editing: UInt64?
 
     @State private var kind = MoveKind.expense
@@ -72,7 +73,7 @@ struct MovementForm: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
-            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil ? nil : { focus = nil })
+            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil || nav.rail ? nil : { focus = nil })
         }
         .confirmationDialog("Delete this movement?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: delete)
@@ -127,6 +128,7 @@ struct MovementForm: View {
 struct WalletForm: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(Nav.self) private var nav
     let editing: WalletInfo?
 
     @State private var name = ""
@@ -174,7 +176,7 @@ struct WalletForm: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
-            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil ? nil : { focus = nil })
+            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil || nav.rail ? nil : { focus = nil })
         }
         .confirmationDialog("Archive this wallet?", isPresented: $confirmArchive, titleVisibility: .visible) {
             Button("Archive", role: .destructive, action: archive)
@@ -214,6 +216,7 @@ struct WalletForm: View {
 struct CategoryForm: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(Nav.self) private var nav
     let editing: CategoryInfo?
 
     @State private var name = ""
@@ -253,7 +256,7 @@ struct CategoryForm: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
-            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil ? nil : { focus = nil })
+            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil || nav.rail ? nil : { focus = nil })
         }
         .confirmationDialog("Archive this category?", isPresented: $confirmArchive, titleVisibility: .visible) {
             Button("Archive", role: .destructive, action: archive)
@@ -294,6 +297,7 @@ struct CategoryForm: View {
 struct GroupForm: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(Nav.self) private var nav
     let group: GroupInfo
 
     @State private var name = ""
@@ -317,7 +321,7 @@ struct GroupForm: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
-            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil ? nil : { focus = nil })
+            FormToolbar(cancel: { dismiss() }, save: save, hideKeyboard: focus == nil || nav.rail ? nil : { focus = nil })
         }
         .errorAlert($error)
         .onAppear {
@@ -337,7 +341,8 @@ struct GroupForm: View {
 // MARK: Pieces
 
 /// Cancel; save, in green; and while a field has the keyboard, a button to
-/// put it away, next to the other two (on iPhone Duo, in the system's column).
+/// put it away next to them (on iPhone Duo it goes in the right column
+/// instead, see `SheetView`).
 struct FormToolbar: ToolbarContent {
     let cancel: () -> Void
     let save: () -> Void
