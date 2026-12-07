@@ -140,35 +140,110 @@ struct Rail: View {
             if nav.canGoBack {
                 RoundButton(systemImage: "chevron.left", label: "Back") { nav.back() }
             }
-            VStack(spacing: 2) {
-                ForEach(Tab.allCases, id: \.self) { tab in
-                    let selected = nav.tab == tab
-                    Button {
-                        nav.tab = tab
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: tab.icon).font(.title3)
-                            Text(tab.title)
-                                .font(.system(size: 10, weight: .medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.6)
-                        }
-                        .frame(width: 58, height: 54)
-                        .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                        .background {
-                            if selected { Capsule().fill(Color.primary.opacity(0.1)) }
-                        }
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(4)
-            .glass(Capsule())
+            RailTabs()
         }
         .padding(.bottom, 4)
         .animation(.default, value: nav.plus)
         .animation(.default, value: nav.canGoBack)
+    }
+}
+
+/// The tabs, as icons. A tap picks one. Holding the thumb on them lifts the
+/// bar and the selection follows the finger, picking where it is let go;
+/// held still for a moment, the names show up on the left.
+struct RailTabs: View {
+    @Environment(Nav.self) private var nav
+    @State private var pressing = false
+    @State private var hovered: Tab?
+    @State private var showLabels = false
+    @State private var hold: Task<Void, Never>?
+
+    private let slot: CGFloat = 56
+    private let padding: CGFloat = 4
+    private let tabs = Tab.allCases
+
+    var body: some View {
+        let current = hovered ?? nav.tab
+        let index = CGFloat(tabs.firstIndex(of: current) ?? 0)
+        ZStack(alignment: .top) {
+            Capsule()
+                .fill(Color.primary.opacity(pressing ? 0.2 : 0.12))
+                .frame(width: slot, height: slot)
+                .offset(y: index * slot)
+            VStack(spacing: 0) {
+                ForEach(tabs, id: \.self) { tab in
+                    Image(systemName: tab.icon)
+                        .symbolVariant(tab == nav.tab ? .fill : .none)
+                        .font(.title2)
+                        .foregroundStyle(tab == current ? Color.accentColor : Color.primary)
+                        .frame(width: slot, height: slot)
+                }
+            }
+        }
+        .padding(padding)
+        .contentShape(Capsule())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    if !pressing {
+                        pressing = true
+                        hold = Task {
+                            try? await Task.sleep(for: .milliseconds(350))
+                            if !Task.isCancelled && pressing { showLabels = true }
+                        }
+                    }
+                    hovered = tab(at: drag.location.y)
+                }
+                .onEnded { drag in
+                    // Let go far to the left: changed their mind.
+                    if drag.location.x > -slot { nav.tab = tab(at: drag.location.y) }
+                    hold?.cancel()
+                    pressing = false
+                    hovered = nil
+                    showLabels = false
+                })
+        .glass(Capsule())
+        .scaleEffect(pressing ? 1.08 : 1, anchor: .trailing)
+        .overlay(alignment: .trailing) {
+            if showLabels { labels.transition(.opacity.combined(with: .move(edge: .trailing))) }
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: current)
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: pressing)
+        .animation(.easeOut(duration: 0.2), value: showLabels)
+        .sensoryFeedback(.selection, trigger: hovered)
+        .accessibilityElement(children: .ignore)
+        .accessibilityRepresentation {
+            VStack {
+                ForEach(tabs, id: \.self) { tab in
+                    Button(tab.title) { nav.tab = tab }
+                        .accessibilityAddTraits(tab == nav.tab ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    /// The names, each beside its icon, left of the bar.
+    private var labels: some View {
+        VStack(spacing: 0) {
+            ForEach(tabs, id: \.self) { tab in
+                Text(tab.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(tab == (hovered ?? nav.tab) ? Color.accentColor : Color.primary)
+                    .padding(.horizontal, 14)
+                    .frame(height: 38)
+                    .glass(Capsule())
+                    .frame(height: slot, alignment: .trailing)
+            }
+        }
+        .padding(.vertical, padding)
+        .fixedSize()
+        .offset(x: -(slot + padding * 2 + 10))
+        .allowsHitTesting(false)
+    }
+
+    private func tab(at y: CGFloat) -> Tab {
+        let i = Int(((y - padding) / slot).rounded(.down))
+        return tabs[min(max(i, 0), tabs.count - 1)]
     }
 }
 
