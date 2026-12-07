@@ -84,7 +84,9 @@ struct PeriodBar: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        // Room under the screen's top edge.
+        .padding(.top, 16)
+        .padding(.bottom, 8)
     }
 }
 

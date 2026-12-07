@@ -14,9 +14,11 @@ struct WalletsView: View {
                         Text("Total balance")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                        // Numbers go on the right, as everywhere in the app.
                         Text(store.balanceText)
                             .font(.largeTitle.bold())
                             .monospacedDigit()
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                     .padding(.vertical, 4)
                 }
