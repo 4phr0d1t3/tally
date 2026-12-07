@@ -17,8 +17,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The newest Xcode 27 on the machine, if any: iOS 27.1 is what lays the
+      # app out edge to edge on iPhone Duo, and from April 2027 App Store
+      # Connect only takes apps built with the iOS 27 SDK.
       - name: Xcode in use
-        run: xcodebuild -version && xcodebuild -showsdks | grep -i iphoneos
+        run: |
+          ls -d /Applications/Xcode*.app
+          newest=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$newest" ]; then sudo xcode-select -s "$newest"; fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
 
       - name: Rust for iPhone
         run: rustup target add aarch64-apple-ios

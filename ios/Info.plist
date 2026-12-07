@@ -29,9 +29,12 @@
 	<!-- A plain launch screen, without a storyboard. -->
 	<key>UILaunchScreen</key>
 	<dict/>
+	<!-- All four: App Store Connect rejects the upload otherwise (code 90474,
+	     multitasking). iPhones without a home button ignore upside down. -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>

@@ -50,7 +50,8 @@
       "Bash(gh --version)",
       "Bash(gh run *)",
       "Bash(git mv *)",
-      "Bash(git rm *)"
+      "Bash(git rm *)",
+      "Bash(python -I -c \"import plistlib; print\\(plistlib.load\\(open\\('ios/Info.plist','rb'\\)\\)['UISupportedInterfaceOrientations']\\)\")"
     ],
     "additionalDirectories": [
       "C:\\Users\\sebs\\.cargo\\registry\\src\\*\\i-slint-common-1.16.1"
