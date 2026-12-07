@@ -13,23 +13,18 @@ env:
 
 jobs:
   testflight:
-    # macOS 26: the image with Xcode 27 (macos-latest only has Xcode 26).
-    runs-on: macos-26
+    # GitHub names its Mac images after Xcode: this one has Xcode 27, whose
+    # iOS 27.1 SDK lets iPhone Duo run the app full screen instead of in a
+    # compatibility box (and App Store Connect requires it from April 2027).
+    # Its default Xcode is a release, never a beta, which the App Store
+    # rejects; the other ones installed are not picked.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
-      # The newest Xcode 27 on the machine: the iOS 27.1 SDK is what lets
-      # iPhone Duo run the app full screen instead of in a compatibility box,
-      # and from April 2027 App Store Connect only takes the iOS 27 SDK.
       - name: Xcode in use
         run: |
           ls -d /Applications/Xcode*.app
-          newest=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
-          if [ -n "$newest" ]; then
-            sudo xcode-select -s "$newest"
-          else
-            echo "::warning::No Xcode 27 here: iPhone Duo will show the app in compatibility mode."
-          fi
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos
 
