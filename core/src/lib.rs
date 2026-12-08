@@ -10,7 +10,7 @@ pub mod record;
 pub mod settings;
 mod store;
 
-pub use budget::{Budget, Budgets, Limit, Target};
+pub use budget::{Budgets, Plan};
 pub use catalog::{Catalog, Group, Item};
 pub use ledger::Ledger;
 pub use names::Names;

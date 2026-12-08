@@ -292,9 +292,11 @@ struct DayHeader: View {
         }
     }
 
+    private var title: String { Self.title(of: day.date) }
+
     /// "Today", "Yesterday" or "Monday, Nov 24".
-    private var title: String {
-        let date = day.date.date
+    static func title(of day: Day) -> String {
+        let date = day.date
         if Calendar.current.isDateInToday(date) { return String(localized: "Today") }
         if Calendar.current.isDateInYesterday(date) { return String(localized: "Yesterday") }
         return date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
@@ -320,7 +322,7 @@ struct MovementRow: View {
                 Image(systemName: "nosign")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel(Text("Out of budgets"))
+                    .accessibilityLabel(Text("Out of the budget"))
             }
             Text(movement.amountText)
                 .foregroundStyle(amountColor)

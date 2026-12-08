@@ -58,11 +58,10 @@ final class Store {
     private(set) var defaultIncome: UInt16 = 0
     let currencies: [CurrencyInfo]
 
-    /// Budgets, the one on screen and its period.
-    private(set) var budgets: [BudgetInfo] = []
-    private(set) var budgetIndex: UInt16?
+    /// The budget around a month, and whether its edit mode is on.
     private(set) var budgetAnchor: Day
-    private(set) var budgetProgress: BudgetProgress?
+    private(set) var budgetView: BudgetView?
+    var budgetEditing = false
 
     /// Insights for the movements' period.
     private(set) var insights: Insights?
@@ -97,40 +96,27 @@ final class Store {
             everything = book.days(period: .all, anchor: anchor)
         }
         refreshShown()
-        budgets = book.budgets()
-        if budgetIndex.map({ i in !budgets.contains { $0.index == i } }) ?? true {
-            budgetIndex = budgets.first?.index
-        }
         refreshBudget()
         insightsCountOutOfBudget = book.insightsCountOutOfBudget()
         refreshInsights()
     }
 
-    // MARK: Budgets
+    // MARK: Budget
 
-    var budget: BudgetInfo? { budgets.first { $0.index == budgetIndex } }
-
-    func selectBudget(_ index: UInt16) {
-        budgetIndex = index
-        budgetAnchor = book.today()
+    /// A month before or after.
+    func shiftBudget(_ delta: Int32) {
+        budgetAnchor = book.shiftPeriod(period: .month, anchor: budgetAnchor, delta: delta)
         refreshBudget()
     }
 
-    func shiftBudget(_ delta: Int32) {
-        guard let budget else { return }
-        budgetAnchor = book.shiftPeriod(period: budget.period, anchor: budgetAnchor, delta: delta)
+    /// Back to this month.
+    func budgetToday() {
+        budgetAnchor = book.today()
         refreshBudget()
     }
 
     private func refreshBudget() {
-        budgetProgress = budgetIndex.flatMap { try? book.budgetProgress(index: $0, anchor: budgetAnchor) }
-    }
-
-    /// After adding one, show it.
-    func showBudget(_ index: UInt16) {
-        budgetIndex = index
-        budgetAnchor = book.today()
-        refreshBudget()
+        budgetView = book.budget(anchor: budgetAnchor)
     }
 
     // MARK: Insights

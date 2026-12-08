@@ -2,6 +2,36 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "%@ left": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quedan %@"
+          }
+        }
+      }
+    },
+    "%@ more": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de más"
+          }
+        }
+      }
+    },
+    "%@ to come": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan %@"
+          }
+        }
+      }
+    },
     "+ if the wallet has money; − if you owe it, like a credit card or a loan.": {
       "localizations": {
         "es": {
@@ -18,16 +48,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agregar"
-          }
-        }
-      }
-    },
-    "Add limit": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agregar límite"
           }
         }
       }
@@ -72,32 +92,12 @@
         }
       }
     },
-    "Archive budget": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Archivar presupuesto"
-          }
-        }
-      }
-    },
     "Archive category": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Archivar categoría"
-          }
-        }
-      }
-    },
-    "Archive this budget?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Archivar este presupuesto?"
           }
         }
       }
@@ -187,7 +187,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Presupuestos"
+            "value": "Presupuesto"
           }
         }
       }
@@ -282,6 +282,16 @@
         }
       }
     },
+    "Close": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar"
+          }
+        }
+      }
+    },
     "Close search": {
       "localizations": {
         "es": {
@@ -342,12 +352,12 @@
         }
       }
     },
-    "Count movements out of budgets": {
+    "Count movements out of the budget": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Contar movimientos fuera de presupuestos"
+            "value": "Contar movimientos fuera del presupuesto"
           }
         }
       }
@@ -472,6 +482,16 @@
         }
       }
     },
+    "Earlier periods keep their amounts.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los periodos anteriores conservan sus montos."
+          }
+        }
+      }
+    },
     "Edit budget": {
       "localizations": {
         "es": {
@@ -552,6 +572,26 @@
         }
       }
     },
+    "Every": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada"
+          }
+        }
+      }
+    },
+    "Expected income": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingreso esperado"
+          }
+        }
+      }
+    },
     "Expense": {
       "localizations": {
         "es": {
@@ -588,6 +628,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De"
+          }
+        }
+      }
+    },
+    "From this period on": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desde este periodo en adelante"
           }
         }
       }
@@ -678,16 +728,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "A favor"
-          }
-        }
-      }
-    },
-    "Includes %@ left from the period before.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Incluye %@ que sobró del periodo anterior."
           }
         }
       }
@@ -832,26 +872,6 @@
         }
       }
     },
-    "Left": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Queda"
-          }
-        }
-      }
-    },
-    "Limits": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Límites"
-          }
-        }
-      }
-    },
     "Maintenance": {
       "localizations": {
         "es": {
@@ -932,16 +952,6 @@
         }
       }
     },
-    "New budget": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nuevo presupuesto"
-          }
-        }
-      }
-    },
     "New category": {
       "localizations": {
         "es": {
@@ -992,12 +1002,12 @@
         }
       }
     },
-    "No budgets": {
+    "No budget yet": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin presupuestos"
+            "value": "Aún no hay presupuesto"
           }
         }
       }
@@ -1022,6 +1032,16 @@
         }
       }
     },
+    "Not planned": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin planear"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "es": {
@@ -1042,22 +1062,22 @@
         }
       }
     },
-    "Out of budgets": {
+    "Out of the budget": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fuera de presupuestos"
+            "value": "Fuera del presupuesto"
           }
         }
       }
     },
-    "Over by": {
+    "Over by %@": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excedido por"
+            "value": "Excedido por %@"
           }
         }
       }
@@ -1068,16 +1088,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Estacionamiento"
-          }
-        }
-      }
-    },
-    "Parts of the total set aside for a type or a category. Swipe one to remove it.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Partes del total apartadas para un tipo o una categoría. Desliza una para quitarla."
           }
         }
       }
@@ -1122,22 +1132,32 @@
         }
       }
     },
-    "Plan how much to spend in a period, in total or by category.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Planea cuánto gastar en un periodo, en total o por categoría."
-          }
-        }
-      }
-    },
     "Previous": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Anterior"
+          }
+        }
+      }
+    },
+    "Received": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibido"
+          }
+        }
+      }
+    },
+    "Remove from budget": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar del presupuesto"
           }
         }
       }
@@ -1312,12 +1332,32 @@
         }
       }
     },
+    "Tap the pencil to plan how much to spend, or expect, by category.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca el lápiz para planear cuánto gastar, o esperar, por categoría."
+          }
+        }
+      }
+    },
     "This category can't be archived.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Esta categoría no se puede archivar."
+          }
+        }
+      }
+    },
+    "This period only": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo este periodo"
           }
         }
       }
@@ -1332,22 +1372,22 @@
         }
       }
     },
+    "To spend": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para gastar"
+          }
+        }
+      }
+    },
     "Today": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Hoy"
-          }
-        }
-      }
-    },
-    "Total": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Total"
           }
         }
       }
@@ -1478,6 +1518,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La semana empieza el"
+          }
+        }
+      }
+    },
+    "Which periods?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué periodos?"
           }
         }
       }

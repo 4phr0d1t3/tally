@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// One budget at a time in its period: what is spent of the total and of
-/// each limit. The capsule on top picks another budget and moves between
-/// periods, as does swiping sideways.
+/// The user's budget, month by month: a card per category type with each
+/// planned category as its icon in a ring that fills as it is spent (or, for
+/// income, received). The pencil turns on edit mode: every category shows,
+/// and a tap sets its amount, its period, and whether what is left rolls
+/// over, for that period only or from it on.
 struct BudgetsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
@@ -10,14 +12,32 @@ struct BudgetsView: View {
     var body: some View {
         NavigationStack {
             List {
-                if let p = store.budgetProgress {
-                    Section {
-                        BudgetTotal(progress: p)
+                if let view = store.budgetView {
+                    if !view.lines.isEmpty {
+                        Section { BudgetSummary(view: view) }
                     }
-                    if !p.lines.isEmpty {
-                        Section("Limits") {
-                            ForEach(p.lines.indices, id: \.self) { i in
-                                LimitRow(line: p.lines[i])
+                    if store.budgetEditing {
+                        ForEach(store.categoryGroups, id: \.group) { section in
+                            Section(store.groupName(section.group)) {
+                                TileGrid(categories: section.categories.map(\.index), view: view)
+                            }
+                        }
+                    } else {
+                        ForEach(view.sections, id: \.group) { section in
+                            Section {
+                                TileGrid(
+                                    categories: view.lines.filter { $0.group == section.group }.map(\.category),
+                                    view: view)
+                            } header: {
+                                SectionHeader(title: store.groupName(section.group), sum: section.sum, income: false)
+                            }
+                        }
+                        let income = view.lines.filter(\.income)
+                        if !income.isEmpty {
+                            Section {
+                                TileGrid(categories: income.map(\.category), view: view)
+                            } header: {
+                                SectionHeader(title: Look.groupName(10), sum: view.income, income: true)
                             }
                         }
                     }
@@ -26,35 +46,35 @@ struct BudgetsView: View {
             .simultaneousGesture(swipe)
             .sensoryFeedback(.selection, trigger: store.budgetAnchor)
             .overlay {
-                if store.budgets.isEmpty {
+                if !store.budgetEditing, store.budgetView?.lines.isEmpty ?? true {
                     ContentUnavailableView(
-                        "No budgets",
+                        "No budget yet",
                         systemImage: "target",
-                        description: Text("Plan how much to spend in a period, in total or by category."))
+                        description: Text("Tap the pencil to plan how much to spend, or expect, by category."))
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(nav.rail ? .hidden : .visible, for: .navigationBar)
             .toolbar {
                 if !nav.rail {
-                    if store.budget != nil {
-                        ToolbarItemGroup(placement: .principal) {
-                            Button("Previous", systemImage: "chevron.left") { store.shiftBudget(-1) }
-                            BudgetMenu()
-                            Button("Next", systemImage: "chevron.right") { store.shiftBudget(1) }
-                        }
+                    ToolbarItemGroup(placement: .principal) {
+                        Button("Previous", systemImage: "chevron.left") { store.shiftBudget(-1) }
+                        BudgetMonth()
+                        Button("Next", systemImage: "chevron.right") { store.shiftBudget(1) }
                     }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        if let budget = store.budget {
-                            Button("Edit budget", systemImage: "pencil") { nav.sheet = .editBudget(budget) }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(
+                            "Edit budget",
+                            systemImage: store.budgetEditing ? "pencil.circle.fill" : "pencil"
+                        ) {
+                            withAnimation { store.budgetEditing.toggle() }
                         }
-                        Button("Add", systemImage: "plus") { nav.sheet = .newBudget }
                     }
                 }
             }
             .topBar {
-                if nav.rail && store.budget != nil {
-                    BudgetCapsule()
+                if nav.rail {
+                    MonthCapsule()
                         .listEdges()
                         .padding(.top, 16)
                         .padding(.bottom, 8)
@@ -63,30 +83,27 @@ struct BudgetsView: View {
         }
     }
 
-    /// As in Movements: the next period to the left, the previous to the
-    /// right.
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 24)
             .onEnded { drag in
                 let dx = drag.translation.width
-                guard store.budget != nil, abs(dx) > 80, abs(dx) > abs(drag.translation.height) * 2 else { return }
+                guard abs(dx) > 80, abs(dx) > abs(drag.translation.height) * 2 else { return }
                 withAnimation(.snappy) { store.shiftBudget(dx < 0 ? 1 : -1) }
             }
     }
 }
 
-/// Previous, the budget (a tap picks another) with its period, and next.
-struct BudgetCapsule: View {
+/// Previous, the month, next, in one capsule.
+struct MonthCapsule: View {
     @Environment(Store.self) private var store
 
     var body: some View {
         HStack(spacing: 0) {
             arrow("chevron.left", "Previous", -1)
-            BudgetMenu()
-                .frame(maxWidth: .infinity)
+            BudgetMonth().frame(maxWidth: .infinity)
             arrow("chevron.right", "Next", 1)
         }
-        .frame(height: RoundButton.size + 8)
+        .frame(height: RoundButton.size)
         .glass(Capsule())
     }
 
@@ -104,153 +121,192 @@ struct BudgetCapsule: View {
     }
 }
 
-/// The budget's name over its period; a tap picks another budget.
-struct BudgetMenu: View {
+/// The month on screen; a tap goes back to this one.
+struct BudgetMonth: View {
     @Environment(Store.self) private var store
 
     var body: some View {
-        Menu {
-            Picker("Budget", selection: Binding(get: { store.budgetIndex ?? 0 }, set: { store.selectBudget($0) })) {
-                ForEach(store.budgets, id: \.index) { b in
-                    Text(b.name).tag(b.index)
-                }
-            }
+        Button {
+            withAnimation(.snappy) { store.budgetToday() }
         } label: {
-            VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    Text(store.budget?.name ?? "").font(.headline).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption.weight(.semibold))
-                }
-                if let budget = store.budget {
-                    Text(store.title(of: budget.period, around: store.budgetAnchor))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 4)
+            Text(store.title(of: .month, around: store.budgetAnchor))
+                .font(.headline)
+                .lineLimit(1)
+                .foregroundStyle(.primary)
         }
-        .tint(.primary)
+        .buttonStyle(.plain)
     }
 }
 
-/// How far into the budget: green while there is room, yellow near the end,
-/// red once overspent.
-func budgetColor(spent: Int64, planned: Int64) -> Color {
-    guard planned > 0 else { return spent > 0 ? .red : .green }
-    if spent > planned { return .red }
-    return spent * 10 >= planned * 8 ? .yellow : .green
-}
-
-/// Spent out of the total, and what is left.
-struct BudgetTotal: View {
-    let progress: BudgetProgress
+/// Expenses spent of planned, and income received of expected.
+private struct BudgetSummary: View {
+    let view: BudgetView
 
     var body: some View {
-        let total = progress.total
-        let color = budgetColor(spent: total.spent.cents, planned: total.planned.cents)
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Spent")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline) {
-                Spacer()
-                Text(total.spent.text)
-                    .font(.largeTitle.bold())
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .foregroundStyle(color)
-                Text(verbatim: "/ \(total.planned.text)")
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+        VStack(alignment: .leading, spacing: 14) {
+            if view.expenses.planned.cents > 0 {
+                Row(title: "Spent", sum: view.expenses, income: false)
             }
-            Bar(fraction: fraction(total), color: color)
-            HStack {
-                if total.left.cents >= 0 {
-                    Text("Left")
-                    Spacer()
-                    Text(total.left.text).monospacedDigit()
-                } else {
-                    Text("Over by")
-                    Spacer()
-                    Text(verbatim: String(total.left.text.drop { $0 == "-" }))
-                        .monospacedDigit()
-                        .foregroundStyle(.red)
-                }
-            }
-            .font(.subheadline)
-            if progress.carried.cents > 0 {
-                Text("Includes \(progress.carried.text) left from the period before.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            if view.income.planned.cents > 0 {
+                Row(title: "Received", sum: view.income, income: true)
             }
         }
         .padding(.vertical, 6)
     }
-}
 
-/// A limit's category or type, how much of it is spent, and the bar.
-struct LimitRow: View {
-    @Environment(Store.self) private var store
-    let line: BudgetLine
+    private struct Row: View {
+        let title: LocalizedStringKey
+        let sum: BudgetSum
+        let income: Bool
 
-    var body: some View {
-        let color = budgetColor(spent: line.spent.cents, planned: line.planned.cents)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                LimitLabel(target: line.target)
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(line.spent.text)
-                        .foregroundStyle(color)
+        var body: some View {
+            let color = budgetColor(used: sum.used.cents, planned: sum.planned.cents, income: income)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(sum.used.text)
+                        .font(.title2.bold())
                         .monospacedDigit()
-                    Text(verbatim: "/ \(line.planned.text)")
-                        .font(.caption)
+                        .foregroundStyle(color)
+                    Text(verbatim: "/ \(sum.planned.text)")
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
+                Bar(fraction: share(sum.used.cents, of: sum.planned.cents), color: color)
             }
-            Bar(fraction: fraction(line), color: color)
         }
-        .padding(.vertical, 4)
     }
 }
 
-/// What a limit is for: a category's badge and name, or a type's color and
-/// name.
-struct LimitLabel: View {
-    @Environment(Store.self) private var store
-    let target: LimitTarget?
+/// A type's name, and what is left of it (or, for income, still to come).
+private struct SectionHeader: View {
+    let title: String
+    let sum: BudgetSum
+    let income: Bool
 
     var body: some View {
-        switch target {
-        case .category(let index):
-            if let c = store.category(index) {
-                HStack(spacing: 12) {
-                    Badge(icon: c.icon, color: store.groupColor(c.group))
-                    Text(c.name)
-                }
-            }
-        case .group(let index):
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(store.groupColor(index))
-                    .frame(width: 14, height: 14)
-                    .frame(width: 40, height: 40)
-                Text(store.groupName(index))
-            }
-        case nil:
-            Text("Total")
+        HStack {
+            Text(title)
+            Spacer()
+            LeftText(left: sum.left, income: income)
         }
     }
 }
 
-private func fraction(_ line: BudgetLine) -> Double {
-    guard line.planned.cents > 0 else { return line.spent.cents > 0 ? 1 : 0 }
-    // A share for drawing, not money.
-    return min(1, Double(line.spent.cents) / Double(line.planned.cents))
+/// "$300.00 left", "Over by $20.00", or for income "$5,000.00 to come".
+private struct LeftText: View {
+    let left: Money
+    let income: Bool
+
+    var body: some View {
+        let amount = String(left.text.drop { $0 == "-" })
+        if left.cents >= 0 {
+            (income ? Text("\(amount) to come") : Text("\(amount) left"))
+                .monospacedDigit()
+        } else {
+            (income ? Text("\(amount) more") : Text("Over by \(amount)"))
+                .monospacedDigit()
+                .foregroundStyle(income ? Color.green : Color.red)
+        }
+    }
+}
+
+/// Categories as rings; in edit mode a tap sets the amount, otherwise it
+/// shows the category's movements.
+private struct TileGrid: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+    let categories: [UInt16]
+    let view: BudgetView
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], spacing: 18) {
+            ForEach(categories, id: \.self) { index in
+                if let c = store.category(index) {
+                    let line = view.lines.first { $0.category == index }
+                    Button {
+                        if store.budgetEditing {
+                            nav.sheet = .plan(index)
+                        } else if let line {
+                            nav.sheet = .budgetMovements(line)
+                        }
+                    } label: {
+                        Tile(category: c, line: line)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+/// A category's icon inside a ring that fills as it is used, its name, and
+/// what is left (in edit mode: its amount and period).
+private struct Tile: View {
+    @Environment(Store.self) private var store
+    let category: CategoryInfo
+    let line: BudgetLine?
+
+    var body: some View {
+        let income = category.group == 10
+        let color = store.groupColor(category.group)
+        VStack(spacing: 6) {
+            ZStack {
+                Circle().stroke(Color.primary.opacity(0.12), lineWidth: 6)
+                if let line {
+                    Circle()
+                        .trim(from: 0, to: share(line.used.cents, of: line.planned.cents))
+                        .stroke(
+                            budgetColor(used: line.used.cents, planned: line.planned.cents, income: income, base: color),
+                            style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                Badge(icon: category.icon, color: color, size: 52, filled: line != nil)
+            }
+            .frame(width: 70, height: 70)
+            Text(category.name)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if let line {
+                if store.budgetEditing {
+                    Text(verbatim: "\(line.planned.text)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                } else {
+                    LeftText(left: line.left, income: income)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            } else {
+                Text("Not planned")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+    }
+}
+
+/// How far into the plan: the type's color (green in the summary) while
+/// there is room, yellow near the end, red once overspent. For income, its
+/// color all along.
+func budgetColor(used: Int64, planned: Int64, income: Bool, base: Color = .green) -> Color {
+    if income { return base }
+    guard planned > 0 else { return used > 0 ? .red : base }
+    if used > planned { return .red }
+    return used * 10 >= planned * 8 ? .yellow : base
+}
+
+/// A share for drawing, not money.
+private func share(_ used: Int64, of planned: Int64) -> Double {
+    guard planned > 0 else { return used > 0 ? 1 : 0 }
+    return min(1, Double(used) / Double(planned))
 }
 
 /// A rounded progress bar.
@@ -272,24 +328,59 @@ struct Bar: View {
     }
 }
 
-// MARK: Form
+// MARK: A category's movements
 
-/// A budget: name, amount, period, whether what is left rolls over, and
-/// limits for types or categories within the total.
-struct BudgetForm: View {
+/// The movements of a category in its budget period.
+struct BudgetMovements: View {
     @Environment(Store.self) private var store
-    @Environment(Nav.self) private var nav
     @Environment(\.dismiss) private var dismiss
-    let editing: BudgetInfo?
+    let line: BudgetLine
 
-    @State private var name = ""
+    var body: some View {
+        let days = store.book.days(period: line.period, anchor: line.last)
+            .compactMap { day -> DayGroup? in
+                let kept = day.movements.filter { $0.category?.index == line.category && !$0.outOfBudget }
+                return kept.isEmpty ? nil : DayGroup(date: day.date, totalCents: 0, totalText: "", movements: kept)
+            }
+        List {
+            ForEach(days, id: \.date) { day in
+                Section(DayHeader.title(of: day.date)) {
+                    ForEach(day.movements, id: \.index) { MovementRow(movement: $0) }
+                }
+            }
+        }
+        .overlay {
+            if days.isEmpty {
+                ContentUnavailableView("No movements", systemImage: "list.bullet")
+            }
+        }
+        .navigationTitle(store.category(line.category)?.name ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close", systemImage: "xmark") { dismiss() }
+            }
+        }
+    }
+}
+
+// MARK: Plan form
+
+/// A category's amount in the budget: how much, for which period, and
+/// whether what is left rolls over. Saving asks whether it is for this
+/// period only or from it on.
+struct PlanForm: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let category: UInt16
+
     @State private var cents: Int64 = 0
     @State private var period: Period = .month
     @State private var rollover = false
-    @State private var limits: [BudgetLimit] = []
+    @State private var planned = false
     @State private var loaded = false
+    @State private var asking = false
     @State private var error: String?
-    @State private var confirmArchive = false
     @FocusState private var focus: FormField?
 
     private static let periods: [(LocalizedStringKey, Period)] = [
@@ -302,130 +393,77 @@ struct BudgetForm: View {
     ]
 
     var body: some View {
+        let c = store.category(category)
+        let income = c?.group == 10
         Form {
             Section {
+                if let c {
+                    HStack(spacing: 12) {
+                        Badge(icon: c.icon, color: store.groupColor(c.group), size: 54)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(c.name).font(.title3)
+                            Text(income ? "Expected income" : "To spend")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 MoneyField(cents: $cents, focus: $focus, large: true)
-                TextField("Name", text: $name)
-                    .limit($name, bytes: Limits.movementName)
-                    .focused($focus, equals: .name)
-                    .submitLabel(.done)
             }
             Section {
-                Picker("Period", selection: $period) {
+                Picker("Every", selection: $period) {
                     ForEach(Self.periods.indices, id: \.self) { i in
                         Text(Self.periods[i].0).tag(Self.periods[i].1)
                     }
                 }
                 .systemTint(store)
-                Toggle("Roll over what is left", isOn: $rollover)
-                    .tint(store.accent)
-            }
-            Section {
-                ForEach(limits.indices, id: \.self) { i in
-                    HStack(spacing: 12) {
-                        LimitLabel(target: limits[i].target)
-                        MoneyField(
-                            cents: Binding(get: { limits[i].amountCents }, set: { limits[i].amountCents = $0 }),
-                            focus: $focus, field: .limit(i))
-                    }
-                }
-                .onDelete { limits.remove(atOffsets: $0) }
-                AddLimitMenu(limits: $limits)
-            } header: {
-                Text("Limits")
-            } footer: {
-                Text("Parts of the total set aside for a type or a category. Swipe one to remove it.")
-            }
-            if editing != nil && !nav.rail {
-                Section {
-                    Button("Archive budget", role: .destructive) { confirmArchive = true }
+                if !income {
+                    Toggle("Roll over what is left", isOn: $rollover)
+                        .tint(store.accent)
                 }
             }
         }
-        .navigationTitle(editing == nil ? "New budget" : "Budget")
+        .navigationTitle("Budget")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .formControls(
-            cancel: { dismiss() }, save: save,
-            remove: editing == nil
-                ? nil : Removal(icon: "archivebox", label: "Archive budget", action: { confirmArchive = true }),
+            cancel: { dismiss() },
+            save: { asking = true },
+            remove: planned
+                ? Removal(icon: "trash", label: "Remove from budget", action: {
+                    cents = 0
+                    asking = true
+                })
+                : nil,
             keyboard: focus != nil, hideKeyboard: { focus = nil })
-        .alert("Archive this budget?", isPresented: $confirmArchive) {
+        .alert("Which periods?", isPresented: $asking) {
+            Button("This period only") { save(onlyThisPeriod: true) }
+            Button("From this period on") { save(onlyThisPeriod: false) }
             Button("Cancel", role: .cancel) {}
-            Button("Archive", role: .destructive, action: archive)
+        } message: {
+            Text("Earlier periods keep their amounts.")
         }
         .errorAlert($error)
         .onAppear {
             guard !loaded else { return }
             loaded = true
-            if let b = editing {
-                name = b.name
-                cents = b.amountCents
-                period = b.period
-                rollover = b.rollover
-                limits = b.limits
+            if let p = store.book.plan(category: category, anchor: store.budgetAnchor) {
+                cents = p.amountCents
+                period = p.period
+                rollover = p.rollover
+                planned = true
             } else {
                 focus = .amount
             }
         }
     }
 
-    private func save() {
-        let input = BudgetInput(name: name, amountCents: cents, period: period, rollover: rollover, limits: limits)
-        var created: UInt16?
-        error = store.run { book in
-            if let b = editing {
-                try book.updateBudget(index: b.index, input: input)
-            } else {
-                created = try book.addBudget(input: input)
-            }
+    private func save(onlyThisPeriod: Bool) {
+        error = store.run {
+            try $0.setPlan(
+                category: category, period: period, amountCents: cents, rollover: rollover,
+                anchor: store.budgetAnchor, onlyThisPeriod: onlyThisPeriod)
         }
-        guard error == nil else { return }
-        if let created { store.showBudget(created) }
-        dismiss()
-    }
-
-    private func archive() {
-        guard let b = editing else { return }
-        error = store.run { try $0.archiveBudget(index: b.index) }
         if error == nil { dismiss() }
-    }
-}
-
-/// Adds a limit for a type or for a category not limited yet.
-struct AddLimitMenu: View {
-    @Environment(Store.self) private var store
-    @Binding var limits: [BudgetLimit]
-
-    var body: some View {
-        Menu {
-            Menu("Type") {
-                ForEach(store.categoryGroups, id: \.group) { section in
-                    let target = LimitTarget.group(index: section.group)
-                    Button(store.groupName(section.group)) { add(target) }
-                        .disabled(taken(target))
-                }
-            }
-            ForEach(store.categoryGroups, id: \.group) { section in
-                Menu(store.groupName(section.group)) {
-                    ForEach(section.categories, id: \.index) { c in
-                        let target = LimitTarget.category(index: c.index)
-                        Button(c.name) { add(target) }
-                            .disabled(taken(target))
-                    }
-                }
-            }
-        } label: {
-            Label("Add limit", systemImage: "plus")
-        }
-        .tint(store.accent)
-    }
-
-    private func taken(_ target: LimitTarget) -> Bool {
-        limits.contains { $0.target == target }
-    }
-
-    private func add(_ target: LimitTarget) {
-        limits.append(BudgetLimit(target: target, amountCents: 0))
     }
 }

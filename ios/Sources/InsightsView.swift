@@ -32,7 +32,7 @@ struct InsightsView: View {
                     }
                     Section {
                         Toggle(
-                            "Count movements out of budgets",
+                            "Count movements out of the budget",
                             isOn: Binding(
                                 get: { store.insightsCountOutOfBudget },
                                 set: { store.setInsightsCountOutOfBudget($0) }))

@@ -60,7 +60,7 @@ struct MovementForm: View {
                 }
                 DatePicker("Date", selection: $date, displayedComponents: .date)
                 if kind == .expense {
-                    Toggle("Out of budgets", isOn: $outOfBudget)
+                    Toggle("Out of the budget", isOn: $outOfBudget)
                         .tint(store.accent)
                 }
             }

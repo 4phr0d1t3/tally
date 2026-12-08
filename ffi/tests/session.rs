@@ -2,8 +2,7 @@
 //! wallets, categories, currency, and reopening.
 
 use tally_ffi::{
-    Book, BookError, BudgetInput, BudgetLimit, Day, DefaultCategory, Defaults, LimitTarget,
-    MoveKind, MovementInput, Period, WeekStart,
+    Book, BookError, Day, DefaultCategory, Defaults, MoveKind, MovementInput, Period, WeekStart,
 };
 
 fn defaults() -> Defaults {
@@ -176,24 +175,41 @@ fn budgets_and_insights() {
     pay.category = Some(1);
     t.add_movement(pay).unwrap();
 
-    let month = t
-        .add_budget(BudgetInput {
-            name: "Month".into(),
-            amount_cents: 300_000,
-            period: Period::Month,
-            rollover: false,
-            limits: vec![BudgetLimit {
-                target: LimitTarget::Group { index: 1 },
-                amount_cents: 80_000,
-            }],
-        })
+    // Rent: 800 a month from now on; Salary: 5,000 expected.
+    t.set_plan(2, Period::Month, 80_000, false, today, false)
         .unwrap();
-    let p = t.budget_progress(month, today).unwrap();
-    assert_eq!(p.total.spent.cents, 100_000);
-    assert_eq!(p.total.left.cents, 200_000);
-    assert_eq!(p.lines[0].spent.cents, 100_000);
-    assert_eq!(p.lines[0].left.cents, -20_000);
-    assert_eq!(t.budgets().len(), 1);
+    t.set_plan(1, Period::Month, 600_000, false, today, false)
+        .unwrap();
+    let b = t.budget(today);
+    let rent = b.lines.iter().find(|l| l.category == 2).unwrap();
+    assert_eq!(rent.used.cents, 100_000);
+    assert_eq!(rent.left.cents, -20_000);
+    let salary = b.lines.iter().find(|l| l.category == 1).unwrap();
+    assert!(salary.income);
+    assert_eq!(salary.left.cents, 100_000);
+    assert_eq!(b.expenses.planned.cents, 80_000);
+    assert_eq!(b.sections.len(), 1);
+
+    // This month only, then back to 800 the next one.
+    t.set_plan(2, Period::Month, 120_000, true, today, true)
+        .unwrap();
+    assert_eq!(t.plan(2, today).unwrap().amount_cents, 120_000);
+    let next = t.shift_period(Period::Month, today, 1);
+    assert_eq!(t.plan(2, next).unwrap().amount_cents, 80_000);
+    // What was left this month (200) rolls over? Only the one-off rolls.
+    assert_eq!(
+        t.budget(next)
+            .lines
+            .iter()
+            .find(|l| l.category == 2)
+            .unwrap()
+            .carried
+            .cents,
+        0
+    );
+    // Zero takes it out from then on.
+    t.set_plan(2, Period::Month, 0, false, next, false).unwrap();
+    assert!(t.plan(2, next).is_none());
 
     let insights = t.insights(Period::Month, today);
     assert_eq!(insights.spent.cents, 130_000);
@@ -203,8 +219,6 @@ fn budgets_and_insights() {
     t.set_insights_count_out_of_budget(false).unwrap();
     assert_eq!(t.insights(Period::Month, today).spent.cents, 100_000);
 
-    t.archive_budget(month).unwrap();
-    assert_eq!(t.budgets(), Vec::new());
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();
 }

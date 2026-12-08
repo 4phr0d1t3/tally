@@ -199,70 +199,61 @@ pub(crate) fn move_kind(kind: Kind) -> MoveKind {
     }
 }
 
-/// What part of a budget is for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
-pub enum LimitTarget {
-    Category {
-        index: u16,
-    },
-    /// A category type, by its position in `Group::ALL`.
-    Group {
-        index: u8,
-    },
-}
-
-/// Part of a budget set aside for a category or a type, within its total.
+/// A category's planned amount and its period, as the budget's edit mode
+/// shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct BudgetLimit {
-    pub target: LimitTarget,
-    pub amount_cents: i64,
-}
-
-/// What the budget form edits.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct BudgetInput {
-    pub name: String,
-    /// More than zero.
-    pub amount_cents: i64,
-    /// Any period but "all".
+pub struct PlanInfo {
+    pub category: u16,
     pub period: Period,
+    pub amount_cents: i64,
     /// What is left of a period adds to the next one.
     pub rollover: bool,
-    pub limits: Vec<BudgetLimit>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct BudgetInfo {
-    pub index: u16,
-    pub name: String,
-    pub amount_cents: i64,
-    pub period: Period,
-    pub rollover: bool,
-    pub limits: Vec<BudgetLimit>,
-}
-
-/// How a budget, or one of its limits, is going.
+/// How a category is going in its own period: spent for expenses, received
+/// for income.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct BudgetLine {
-    /// `None` for the budget's total.
-    pub target: Option<LimitTarget>,
-    /// What can be spent: for the total, the amount plus what rolled over.
+    pub category: u16,
+    pub group: u8,
+    /// Expected money in, rather than money to spend.
+    pub income: bool,
+    pub period: Period,
+    pub first: Day,
+    pub last: Day,
+    /// What can be spent (or is expected): the plan plus what rolled over.
     pub planned: Money,
-    pub spent: Money,
-    /// Below zero once overspent.
+    /// Left from the period before, when it rolls over.
+    pub carried: Money,
+    pub used: Money,
+    /// Below zero once overspent (or, for income, once more came in).
+    pub left: Money,
+    pub rollover: bool,
+}
+
+/// Planned, used and left, added up.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BudgetSum {
+    pub planned: Money,
+    pub used: Money,
     pub left: Money,
 }
 
-/// A budget in one of its periods: expenses only, leaving out transfers and
-/// movements marked out of budgets.
+/// A category type's lines added up.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct BudgetProgress {
-    pub budget: BudgetInfo,
-    pub first: Day,
-    pub last: Day,
-    /// Left from the period before, when the budget rolls over.
-    pub carried: Money,
-    pub total: BudgetLine,
+pub struct BudgetSection {
+    pub group: u8,
+    pub sum: BudgetSum,
+}
+
+/// The budget around a day: every category with a plan, each in its own
+/// period, by type. Movements marked out of the budget never count.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BudgetView {
+    pub expenses: BudgetSum,
+    pub income: BudgetSum,
+    /// Types with planned expenses, in the order of `Group::ALL`.
+    pub sections: Vec<BudgetSection>,
     pub lines: Vec<BudgetLine>,
 }
 

@@ -38,7 +38,8 @@ enum Sheet: Identifiable, Hashable {
     case newCategory, editCategory(CategoryInfo)
     case editGroup(GroupInfo)
     case filters
-    case newBudget, editBudget(BudgetInfo)
+    /// A category's amount in the budget, and its movements there.
+    case plan(UInt16), budgetMovements(BudgetLine)
 
     var id: Self { self }
 }
@@ -66,7 +67,7 @@ final class Nav {
         switch tab {
         case .movements: .newMovement
         case .wallets: .newWallet
-        case .budgets: .newBudget
+        case .budgets: nil
         case .insights: nil
         case .settings: settingsPath.last == .categories ? .newCategory : nil
         }
@@ -468,15 +469,18 @@ struct CategorySearchButton: View {
     }
 }
 
-/// Edits the budget on screen.
+/// Turns the budget's edit mode on and off; in the app's color while on.
 struct EditBudgetButton: View {
     @Environment(Store.self) private var store
-    @Environment(Nav.self) private var nav
 
     var body: some View {
-        if let budget = store.budget {
-            RoundButton(systemImage: "pencil", label: "Edit budget") { nav.sheet = .editBudget(budget) }
+        RoundButton(
+            systemImage: "pencil", label: "Edit budget",
+            tint: store.budgetEditing ? store.accent : nil
+        ) {
+            withAnimation { store.budgetEditing.toggle() }
         }
+        .accessibilityAddTraits(store.budgetEditing ? .isSelected : [])
     }
 }
 
@@ -562,8 +566,8 @@ struct SheetView: View {
             case .editCategory(let category): CategoryForm(editing: category)
             case .editGroup(let group): GroupForm(group: group)
             case .filters: FiltersView()
-            case .newBudget: BudgetForm(editing: nil)
-            case .editBudget(let budget): BudgetForm(editing: budget)
+            case .plan(let category): PlanForm(category: category)
+            case .budgetMovements(let line): BudgetMovements(line: line)
             }
         }
     }
