@@ -11,7 +11,7 @@
 //! | 22..24 | account      | u16  |
 //! | 24..26 | to_account   | u16  |
 //! | 26     | kind         | u8   |
-//! | 27     | flags        | u8   |
+//! | 27     | flags        | u8: 1 deleted, 2 out of budgets |
 //! | 28..32 | reserved     | zero |
 
 use std::io;
@@ -29,6 +29,8 @@ pub const NO_ACCOUNT: u16 = u16::MAX;
 pub const NO_CATEGORY: u16 = u16::MAX;
 
 const FLAG_DELETED: u8 = 1;
+/// Left out of budgets: a one-off the user does not want counted.
+const FLAG_OUT_OF_BUDGET: u8 = 2;
 
 /// Direction of a movement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +89,21 @@ impl Record {
     #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.flags & FLAG_DELETED != 0
+    }
+
+    #[must_use]
+    pub fn is_out_of_budget(&self) -> bool {
+        self.flags & FLAG_OUT_OF_BUDGET != 0
+    }
+
+    #[must_use]
+    pub fn with_out_of_budget(mut self, out: bool) -> Self {
+        if out {
+            self.flags |= FLAG_OUT_OF_BUDGET;
+        } else {
+            self.flags &= !FLAG_OUT_OF_BUDGET;
+        }
+        self
     }
 
     /// Returns a copy marked as deleted. Deleted records stay in the file so

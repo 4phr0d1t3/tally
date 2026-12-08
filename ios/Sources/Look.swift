@@ -41,6 +41,57 @@ enum Look {
         "airplane",                    // 33 plane
         "book.fill",                   // 34 book
         "arrow.left.arrow.right",      // 35 transfer
+        "bag.fill",                     // 36
+        "handbag.fill",                 // 37
+        "gamecontroller.fill",          // 38
+        "tv.fill",                      // 39
+        "laptopcomputer",               // 40
+        "headphones",                   // 41
+        "camera.fill",                  // 42
+        "graduationcap.fill",           // 43
+        "pencil",                       // 44
+        "paintbrush.fill",              // 45
+        "scissors",                     // 46
+        "hammer.fill",                  // 47
+        "bus.fill",                     // 48
+        "bicycle",                      // 49
+        "fuelpump.fill",                // 50
+        "ferry.fill",                   // 51
+        "bed.double.fill",              // 52
+        "suitcase.fill",                // 53
+        "stethoscope",                  // 54
+        "pawprint.fill",                // 55
+        "leaf.fill",                    // 56
+        "lightbulb.fill",               // 57
+        "washer.fill",                  // 58
+        "sofa.fill",                    // 59
+        "figure.and.child.holdinghands", // 60
+        "person.2.fill",                // 61
+        "wineglass.fill",               // 62
+        "birthday.cake.fill",           // 63
+        "takeoutbag.and.cup.and.straw.fill", // 64
+        "carrot.fill",                  // 65
+        "fish.fill",                    // 66
+        "figure.run",                   // 67
+        "soccerball",                   // 68
+        "ticket.fill",                  // 69
+        "theatermasks.fill",            // 70
+        "popcorn.fill",                 // 71
+        "storefront.fill",              // 72
+        "briefcase.fill",               // 73
+        "doc.text.fill",                // 74
+        "chart.pie.fill",               // 75
+        "lock.fill",                    // 76
+        "key.fill",                     // 77
+        "shield.fill",                  // 78
+        "phone.fill",                   // 79
+        "envelope.fill",                // 80
+        "globe",                        // 81
+        "cloud.fill",                   // 82
+        "star.fill",                    // 83
+        "mug.fill",                     // 84
+        "shower.fill",                  // 85
+        "eyeglasses",                   // 86
     ]
     static let transferIcon: UInt8 = 35
 
@@ -55,9 +106,9 @@ enum Look {
         icons.indices.contains(Int(icon)) ? icons[Int(icon)] : icons[0]
     }
 
-    /// A balance's color: green above zero, red below.
-    static func moneyColor(_ cents: Int64) -> Color {
-        cents > 0 ? .green : cents < 0 ? .red : .primary
+    /// A balance's color: green above zero (blue for savings), red below.
+    static func moneyColor(_ cents: Int64, savings: Bool = false) -> Color {
+        cents > 0 ? (savings ? .blue : .green) : cents < 0 ? .red : .primary
     }
 
     static func color(_ index: UInt8) -> Color {

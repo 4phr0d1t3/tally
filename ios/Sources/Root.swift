@@ -3,12 +3,14 @@ import SwiftUI
 import UIKit
 
 enum Tab: Hashable, CaseIterable {
-    case movements, wallets, settings
+    case movements, wallets, budgets, insights, settings
 
     var title: LocalizedStringKey {
         switch self {
         case .movements: "Movements"
         case .wallets: "Wallets"
+        case .budgets: "Budgets"
+        case .insights: "Insights"
         case .settings: "Settings"
         }
     }
@@ -17,6 +19,8 @@ enum Tab: Hashable, CaseIterable {
         switch self {
         case .movements: "list.bullet"
         case .wallets: "wallet.bifold"
+        case .budgets: "target"
+        case .insights: "chart.bar.xaxis"
         case .settings: "gearshape"
         }
     }
@@ -34,6 +38,7 @@ enum Sheet: Identifiable, Hashable {
     case newCategory, editCategory(CategoryInfo)
     case editGroup(GroupInfo)
     case filters
+    case newBudget, editBudget(BudgetInfo)
 
     var id: Self { self }
 }
@@ -61,6 +66,8 @@ final class Nav {
         switch tab {
         case .movements: .newMovement
         case .wallets: .newWallet
+        case .budgets: .newBudget
+        case .insights: nil
         case .settings: settingsPath.last == .categories ? .newCategory : nil
         }
     }
@@ -223,6 +230,8 @@ struct TabPage: View {
         switch tab {
         case .movements: MovementsView()
         case .wallets: WalletsView()
+        case .budgets: BudgetsView()
+        case .insights: InsightsView()
         case .settings: SettingsView()
         }
     }
@@ -253,6 +262,9 @@ struct Rail: View {
             }
             if nav.tab == .wallets {
                 ReorderButton()
+            }
+            if nav.tab == .budgets {
+                EditBudgetButton()
             }
             Spacer(minLength: 0)
             RailTabs()
@@ -456,6 +468,18 @@ struct CategorySearchButton: View {
     }
 }
 
+/// Edits the budget on screen.
+struct EditBudgetButton: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+
+    var body: some View {
+        if let budget = store.budget {
+            RoundButton(systemImage: "pencil", label: "Edit budget") { nav.sheet = .editBudget(budget) }
+        }
+    }
+}
+
 /// Turns dragging wallets into another order on and off; blue while on.
 struct ReorderButton: View {
     @Environment(Store.self) private var store
@@ -538,6 +562,8 @@ struct SheetView: View {
             case .editCategory(let category): CategoryForm(editing: category)
             case .editGroup(let group): GroupForm(group: group)
             case .filters: FiltersView()
+            case .newBudget: BudgetForm(editing: nil)
+            case .editBudget(let budget): BudgetForm(editing: budget)
             }
         }
     }

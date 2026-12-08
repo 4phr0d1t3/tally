@@ -1,6 +1,7 @@
 //! Tally core: data model and local storage. No UI and no runtime dependencies,
 //! so it can be reused with any interface or platform.
 
+pub mod budget;
 pub mod catalog;
 pub mod ledger;
 pub mod money;
@@ -9,6 +10,7 @@ pub mod record;
 pub mod settings;
 mod store;
 
+pub use budget::{Budget, Budgets, Limit, Target};
 pub use catalog::{Catalog, Group, Item};
 pub use ledger::Ledger;
 pub use names::Names;

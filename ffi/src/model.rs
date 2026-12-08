@@ -2,6 +2,8 @@
 
 use tally_core::Kind;
 
+use crate::period::Period;
+
 /// A calendar day, in local time. `month` is 1 to 12.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct Day {
@@ -71,6 +73,8 @@ pub struct Movement {
     /// Transfers only.
     pub to: Option<WalletInfo>,
     pub date: Day,
+    /// Left out of budgets.
+    pub out_of_budget: bool,
 }
 
 /// The movements of one day, newest first, with the day's total
@@ -97,6 +101,8 @@ pub struct MovementInput {
     /// Transfers only.
     pub to: Option<u16>,
     pub date: Day,
+    /// Left out of budgets.
+    pub out_of_budget: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -191,4 +197,116 @@ pub(crate) fn move_kind(kind: Kind) -> MoveKind {
         Kind::Income => MoveKind::Income,
         Kind::Transfer => MoveKind::Transfer,
     }
+}
+
+/// What part of a budget is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum LimitTarget {
+    Category {
+        index: u16,
+    },
+    /// A category type, by its position in `Group::ALL`.
+    Group {
+        index: u8,
+    },
+}
+
+/// Part of a budget set aside for a category or a type, within its total.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BudgetLimit {
+    pub target: LimitTarget,
+    pub amount_cents: i64,
+}
+
+/// What the budget form edits.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BudgetInput {
+    pub name: String,
+    /// More than zero.
+    pub amount_cents: i64,
+    /// Any period but "all".
+    pub period: Period,
+    /// What is left of a period adds to the next one.
+    pub rollover: bool,
+    pub limits: Vec<BudgetLimit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BudgetInfo {
+    pub index: u16,
+    pub name: String,
+    pub amount_cents: i64,
+    pub period: Period,
+    pub rollover: bool,
+    pub limits: Vec<BudgetLimit>,
+}
+
+/// How a budget, or one of its limits, is going.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BudgetLine {
+    /// `None` for the budget's total.
+    pub target: Option<LimitTarget>,
+    /// What can be spent: for the total, the amount plus what rolled over.
+    pub planned: Money,
+    pub spent: Money,
+    /// Below zero once overspent.
+    pub left: Money,
+}
+
+/// A budget in one of its periods: expenses only, leaving out transfers and
+/// movements marked out of budgets.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BudgetProgress {
+    pub budget: BudgetInfo,
+    pub first: Day,
+    pub last: Day,
+    /// Left from the period before, when the budget rolls over.
+    pub carried: Money,
+    pub total: BudgetLine,
+    pub lines: Vec<BudgetLine>,
+}
+
+/// Expenses of a category type, or of one category (with its type).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Share {
+    pub group: u8,
+    pub category: Option<u16>,
+    pub spent: Money,
+}
+
+/// Income and expenses of one month.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct MonthFlow {
+    pub year: i32,
+    pub month: u32,
+    pub income_cents: i64,
+    pub expense_cents: i64,
+}
+
+/// A category's expenses in a period and in the one before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CategoryChange {
+    pub category: u16,
+    pub now_cents: i64,
+    pub before_cents: i64,
+}
+
+/// What the Insights page shows for a period. Transfers never count.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Insights {
+    pub spent: Money,
+    pub income: Money,
+    /// Most first.
+    pub by_group: Vec<Share>,
+    /// Most first.
+    pub by_category: Vec<Share>,
+    /// The twelve months ending with the period's, oldest first.
+    pub months: Vec<MonthFlow>,
+    /// Where expenses end at this pace, while the period is under way.
+    pub projected: Option<Money>,
+    pub days_elapsed: u32,
+    pub days_total: u32,
+    /// Against the period before; the largest change first. Empty for
+    /// "all".
+    pub changes: Vec<CategoryChange>,
 }

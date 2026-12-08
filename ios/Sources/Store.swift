@@ -40,17 +40,33 @@ final class Store {
     private(set) var accentRGB = Data([0, 0, 0])
     var accent: Color {
         switch accentIndex {
-        case 0: .accentColor
+        // The system's blue itself: `.accentColor` follows the tint, which
+        // is this very color.
+        case 0: Color(uiColor: .systemBlue)
         case Self.ownAccent where accentRGB.count == 3:
             Color(red: Double(accentRGB[0]) / 255, green: Double(accentRGB[1]) / 255, blue: Double(accentRGB[2]) / 255)
         default: Look.color(accentIndex - 1)
         }
     }
     static let ownAccent: UInt8 = 255
+    /// Changes whenever the accent does.
+    var accentKey: Int {
+        accentRGB.reduce(Int(accentIndex)) { $0 << 8 | Int($1) }
+    }
     /// The categories new expenses and new income start with.
     private(set) var defaultExpense: UInt16 = 0
     private(set) var defaultIncome: UInt16 = 0
     let currencies: [CurrencyInfo]
+
+    /// Budgets, the one on screen and its period.
+    private(set) var budgets: [BudgetInfo] = []
+    private(set) var budgetIndex: UInt16?
+    private(set) var budgetAnchor: Day
+    private(set) var budgetProgress: BudgetProgress?
+
+    /// Insights for the movements' period.
+    private(set) var insights: Insights?
+    private(set) var insightsCountOutOfBudget = true
 
     /// Opens the data in Application Support/Tally, creating it on first
     /// launch in the user's language.
@@ -58,6 +74,7 @@ final class Store {
         let dir = URL.applicationSupportDirectory.appending(path: "Tally", directoryHint: .isDirectory)
         book = try Book.open(dir: dir.path(percentEncoded: false), defaults: Defaults.local())
         anchor = book.today()
+        budgetAnchor = anchor
         currencies = book.currencies()
         reload()
     }
@@ -79,6 +96,52 @@ final class Store {
             everything = book.days(period: .all, anchor: anchor)
         }
         refreshShown()
+        budgets = book.budgets()
+        if budgetIndex.map({ i in !budgets.contains { $0.index == i } }) ?? true {
+            budgetIndex = budgets.first?.index
+        }
+        refreshBudget()
+        insightsCountOutOfBudget = book.insightsCountOutOfBudget()
+        refreshInsights()
+    }
+
+    // MARK: Budgets
+
+    var budget: BudgetInfo? { budgets.first { $0.index == budgetIndex } }
+
+    func selectBudget(_ index: UInt16) {
+        budgetIndex = index
+        budgetAnchor = book.today()
+        refreshBudget()
+    }
+
+    func shiftBudget(_ delta: Int32) {
+        guard let budget else { return }
+        budgetAnchor = book.shiftPeriod(period: budget.period, anchor: budgetAnchor, delta: delta)
+        refreshBudget()
+    }
+
+    private func refreshBudget() {
+        budgetProgress = budgetIndex.flatMap { try? book.budgetProgress(index: $0, anchor: budgetAnchor) }
+    }
+
+    /// After adding one, show it.
+    func showBudget(_ index: UInt16) {
+        budgetIndex = index
+        budgetAnchor = book.today()
+        refreshBudget()
+    }
+
+    // MARK: Insights
+
+    func setInsightsCountOutOfBudget(_ count: Bool) {
+        try? book.setInsightsCountOutOfBudget(count: count)
+        insightsCountOutOfBudget = count
+        refreshInsights()
+    }
+
+    private func refreshInsights() {
+        insights = book.insights(period: period, anchor: anchor)
     }
 
     // MARK: Search and filter
@@ -152,6 +215,7 @@ final class Store {
         anchor = book.today()
         days = book.days(period: period, anchor: anchor)
         refreshShown()
+        refreshInsights()
     }
 
     func shift(_ delta: Int32) {
@@ -159,12 +223,16 @@ final class Store {
         anchor = book.shiftPeriod(period: period, anchor: anchor, delta: delta)
         days = book.days(period: period, anchor: anchor)
         refreshShown()
+        refreshInsights()
     }
 
     var canShift: Bool { period != .all }
 
     /// "December 2026", "Dec 1 – 7", "Last 30 days"...
-    var periodTitle: String {
+    var periodTitle: String { title(of: period, around: anchor) }
+
+    /// The name of `period` around `anchor`.
+    func title(of period: Period, around anchor: Day) -> String {
         switch period {
         case .all:
             return String(localized: "All")
@@ -254,6 +322,10 @@ final class Store {
             }
         }
         return sections
+    }
+
+    func category(_ index: UInt16) -> CategoryInfo? {
+        categories.first { $0.index == index }
     }
 
     func groupColor(_ index: UInt8) -> Color {

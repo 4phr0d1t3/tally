@@ -29,7 +29,7 @@ struct WalletsView: View {
                                 }
                                 Spacer()
                                 Text(wallet.balanceText)
-                                    .foregroundStyle(Look.moneyColor(wallet.balanceCents))
+                                    .foregroundStyle(Look.moneyColor(wallet.balanceCents, savings: wallet.savings))
                                     .monospacedDigit()
                             }
                         }
@@ -65,8 +65,7 @@ struct TotalsPager: View {
 
     /// Green above zero, red below; savings above zero in blue.
     private func color(of page: Page) -> Color {
-        if page.money.cents > 0 && page.savings { return .blue }
-        return Look.moneyColor(page.money.cents)
+        Look.moneyColor(page.money.cents, savings: page.savings)
     }
 
     var body: some View {

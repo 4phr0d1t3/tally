@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use chrono::NaiveDate;
 use tally_core::money::{CURRENCIES, Currency};
 use tally_core::record::{NO_ACCOUNT, NO_CATEGORY, NO_NOTE};
-use tally_core::{Catalog, Group, Item, Kind, Ledger, Names, Record, Settings};
+use tally_core::{Budgets, Catalog, Group, Item, Kind, Ledger, Names, Record, Settings};
 
 use crate::dates::{from_day, local_date, now, timestamp_on, to_day, today};
 use crate::error::{BookError, Result};
@@ -22,13 +22,14 @@ pub struct Book {
     state: Mutex<State>,
 }
 
-struct State {
-    ledger: Ledger,
-    wallets: Catalog,
-    categories: Catalog,
-    groups: Catalog,
-    names: Names,
-    settings: Settings,
+pub(crate) struct State {
+    pub(crate) ledger: Ledger,
+    pub(crate) wallets: Catalog,
+    pub(crate) categories: Catalog,
+    pub(crate) groups: Catalog,
+    pub(crate) names: Names,
+    pub(crate) settings: Settings,
+    pub(crate) budgets: Budgets,
     starting_balance_name: String,
 }
 
@@ -81,6 +82,7 @@ impl Book {
                 groups,
                 names: Names::open(dir.join("names.tly"))?,
                 settings: Settings::open(dir.join("settings.tly"))?,
+                budgets: Budgets::open(dir.join("budgets.tly"))?,
                 starting_balance_name: defaults.starting_balance_name,
             }),
         }))
@@ -337,6 +339,7 @@ impl Book {
             from: r.account,
             to: (r.kind == Kind::Transfer && r.to_account != NO_ACCOUNT).then_some(r.to_account),
             date: to_day(local_date(r.timestamp)),
+            out_of_budget: r.is_out_of_budget(),
         })
     }
 
@@ -370,7 +373,9 @@ impl Book {
         };
         let mut record = s.record_from(&input, timestamp)?;
         record.note = old.note;
+        // Every other flag stays; out of budgets is the form's.
         record.flags = old.flags;
+        record = record.with_out_of_budget(input.out_of_budget);
         s.save_name(&mut record, &input.name)?;
         Ok(s.ledger.update(usize_index(index)?, record)?)
     }
@@ -500,7 +505,7 @@ impl Book {
 }
 
 impl Book {
-    fn lock(&self) -> MutexGuard<'_, State> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
         // A panic while holding it leaves the files consistent: every write
         // is one slot.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -508,7 +513,7 @@ impl Book {
 }
 
 impl State {
-    fn week_start(&self) -> chrono::Weekday {
+    pub(crate) fn week_start(&self) -> chrono::Weekday {
         WeekStart::from_u8(self.settings.week_start()).weekday()
     }
 
@@ -553,7 +558,7 @@ impl State {
                 _ => return Err(BookError::SameWallet),
             }
         }
-        Ok(r)
+        Ok(r.with_out_of_budget(input.out_of_budget))
     }
 
     /// A movement that already has a name slot overwrites it, even with an
@@ -621,6 +626,7 @@ impl State {
             to: (r.kind == Kind::Transfer && r.to_account != NO_ACCOUNT)
                 .then(|| self.wallet(r.to_account)),
             date: to_day(date),
+            out_of_budget: r.is_out_of_budget(),
         }
     }
 }

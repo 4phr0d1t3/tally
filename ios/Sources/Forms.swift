@@ -4,6 +4,8 @@ import UIKit
 /// The text fields of a form, to know which one has the keyboard.
 enum FormField: Hashable {
     case amount, name
+    /// A budget's limit, by position.
+    case limit(Int)
 }
 
 // MARK: Movement
@@ -21,6 +23,7 @@ struct MovementForm: View {
     @State private var from: UInt16 = 0
     @State private var to: UInt16 = 0
     @State private var date = Date.now
+    @State private var outOfBudget = false
     @State private var loaded = false
     @State private var error: String?
     @State private var confirmDelete = false
@@ -56,6 +59,10 @@ struct MovementForm: View {
                         .fullSeparator()
                 }
                 DatePicker("Date", selection: $date, displayedComponents: .date)
+                if kind == .expense {
+                    Toggle("Out of budgets", isOn: $outOfBudget)
+                        .tint(store.accent)
+                }
             }
             if editing != nil && !nav.rail {
                 Section {
@@ -95,6 +102,7 @@ struct MovementForm: View {
             from = m.from
             to = m.to ?? to
             date = m.date.date
+            outOfBudget = m.outOfBudget
         } else {
             category = store.book.defaultCategory(kind: kind) ?? 0
             focus = .amount
@@ -106,7 +114,7 @@ struct MovementForm: View {
             kind: kind, amountCents: cents, name: name,
             category: kind == .transfer ? nil : category,
             from: from, to: kind == .transfer ? to : nil,
-            date: Day(date))
+            date: Day(date), outOfBudget: kind == .expense && outOfBudget)
         error = store.run { book in
             if let index = editing {
                 try book.updateMovement(index: index, input: input)
@@ -264,6 +272,9 @@ struct CategoryForm: View {
                         Text(store.groupName(g.index)).tag(g.index)
                     }
                 }
+                // The type's own color, redrawn when it changes.
+                .tint(store.groupColor(group))
+                .id(group)
             }
             Section("Icon") { IconGrid(selection: $icon, color: store.groupColor(group)) }
             if let c = editing, !c.locked, !nav.rail {
@@ -400,6 +411,8 @@ struct MoneyField: View {
     @Environment(Store.self) private var store
     @Binding var cents: Int64
     var focus: FocusState<FormField?>.Binding
+    /// Which field this is, for the keyboard.
+    var field: FormField = .amount
     /// The amount a form is about: big, symbol in the same color.
     var large = false
     @State private var text = ""
@@ -418,14 +431,14 @@ struct MoneyField: View {
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.trailing)
                 .fixedSize()
-                .focused(focus, equals: .amount)
+                .focused(focus, equals: field)
             if !currency.suffix.isEmpty {
                 Text(currency.suffix.trimmingCharacters(in: .whitespaces))
                     .foregroundStyle(large ? .primary : .secondary)
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { focus.wrappedValue = .amount }
+        .onTapGesture { focus.wrappedValue = field }
         .fullSeparator()
         .font(large ? .largeTitle.bold() : .title2.weight(.semibold))
         .padding(.vertical, large ? 6 : 0)
@@ -612,6 +625,8 @@ struct FormControls: ViewModifier {
 struct CategoryField: View {
     @Environment(Store.self) private var store
     let title: LocalizedStringKey
+    /// The icon right of the name, so icons line up on the right edge.
+    var iconAfterName = false
     @Binding var selection: UInt16
 
     var body: some View {
@@ -621,8 +636,9 @@ struct CategoryField: View {
             LabeledContent(title) {
                 if let c = store.categories.first(where: { $0.index == selection }) {
                     HStack(spacing: 8) {
+                        if iconAfterName { Text(c.name) }
                         Badge(icon: c.icon, color: store.groupColor(c.group), size: 34)
-                        Text(c.name)
+                        if !iconAfterName { Text(c.name) }
                     }
                 }
             }
@@ -660,7 +676,7 @@ struct CategoryChoice: View {
                                 if c.index == selection {
                                     Image(systemName: "checkmark")
                                         .fontWeight(.semibold)
-                                        .foregroundStyle(.tint)
+                                        .foregroundStyle(store.accent)
                                 }
                             }
                         }
@@ -757,12 +773,12 @@ struct WalletChoice: View {
                             Text(w.name)
                             Spacer()
                             Text(w.balanceText)
-                                .foregroundStyle(Look.moneyColor(w.balanceCents))
+                                .foregroundStyle(Look.moneyColor(w.balanceCents, savings: w.savings))
                                 .monospacedDigit()
                             if w.index == selection {
                                 Image(systemName: "checkmark")
                                     .fontWeight(.semibold)
-                                    .foregroundStyle(.tint)
+                                    .foregroundStyle(store.accent)
                             }
                         }
                     }
@@ -781,8 +797,8 @@ struct IconGrid: View {
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.size), spacing: 14)], spacing: 14) {
-            // The last icon is the transfers' own.
-            ForEach(0..<(Look.icons.count - 1), id: \.self) { i in
+            // All but the transfers' own.
+            ForEach(Look.icons.indices.filter { $0 != Int(Look.transferIcon) }, id: \.self) { i in
                 let icon = UInt8(i)
                 Button {
                     selection = icon
@@ -955,7 +971,7 @@ struct FiltersView: View {
                 if on {
                     Image(systemName: "checkmark")
                         .fontWeight(.semibold)
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(store.accent)
                 }
             }
         }

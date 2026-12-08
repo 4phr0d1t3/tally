@@ -30,12 +30,14 @@ struct SettingsView: View {
                             .tag(UInt8(i))
                     }
                 }
+                .systemTint(store)
                 Picker("Week starts on", selection: Binding(get: { store.weekStart }, set: { store.setWeekStart($0) })) {
                     // The system's names for the days, in the user's language.
                     Text(Self.day(2)).tag(WeekStart.monday)
                     Text(Self.day(1)).tag(WeekStart.sunday)
                     Text(Self.day(7)).tag(WeekStart.saturday)
                 }
+                .systemTint(store)
                 NavigationLink(value: Page.appColor) {
                     LabeledContent("App color") {
                         Circle()
@@ -45,13 +47,13 @@ struct SettingsView: View {
                 }
                 Section {
                     CategoryField(
-                        title: "Expense",
+                        title: "Expense", iconAfterName: true,
                         selection: Binding(
                             get: { store.defaultExpense },
                             set: { store.setDefaultCategory(.expense, $0) }))
                     .fullSeparator()
                     CategoryField(
-                        title: "Income",
+                        title: "Income", iconAfterName: true,
                         selection: Binding(
                             get: { store.defaultIncome },
                             set: { store.setDefaultCategory(.income, $0) }))
@@ -138,7 +140,7 @@ private struct CategoriesSearch: ViewModifier {
                 .topBar {
                     if nav.categorySearching {
                         SearchCapsule(prompt: "Search", text: $nav.categoryQuery, focus: focused)
-                            .padding(.horizontal, 16)
+                            .listEdges()
                             .padding(.vertical, 8)
                     }
                 }
@@ -191,6 +193,7 @@ extension View {
 
 private struct SearchThenAdd: ViewModifier {
     @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
     @Environment(Nav.self) private var nav
     @Binding var text: String
     let overList: Bool
@@ -204,10 +207,12 @@ private struct SearchThenAdd: ViewModifier {
     func body(content: Content) -> some View {
         if nav.rail && !overList {
             content
+                // Ours, in the column under +: the system's would go first.
+                .navigationBarBackButtonHidden(true)
                 .topBar {
                     if searching {
                         SearchCapsule(prompt: "Search", text: $text, focus: $focused)
-                            .padding(.horizontal, 16)
+                            .listEdges()
                             .padding(.vertical, 8)
                     }
                 }
@@ -254,11 +259,16 @@ private struct SearchThenAdd: ViewModifier {
         }
     }
 
-    /// Under the system's back button: search (blue while open) and +.
+    /// Under the system's indicators: +, back and search (in the app's
+    /// color while open).
     private var column: some View {
         GeometryReader { g in
             let frame = g.frame(in: .global)
             VStack(spacing: 12) {
+                if let add {
+                    RoundButton(systemImage: "plus", label: "Add", action: add)
+                }
+                RoundButton(systemImage: "chevron.left", label: "Back") { dismiss() }
                 RoundButton(
                     systemImage: "magnifyingglass", label: "Search",
                     tint: searching ? store.accent : nil
@@ -269,13 +279,10 @@ private struct SearchThenAdd: ViewModifier {
                     }
                     withAnimation { searching.toggle() }
                 }
-                if let add {
-                    RoundButton(systemImage: "plus", label: "Add", action: add)
-                }
             }
             .offset(
                 x: nav.railCenterX - frame.minX - RoundButton.size / 2,
-                y: nav.railTop + RoundButton.size + 12 - frame.minY)
+                y: nav.railTop - frame.minY)
         }
     }
 }
@@ -293,7 +300,7 @@ struct AccentGrid: View {
                     store.setAccent(index)
                 } label: {
                     Circle()
-                        .fill(i == 0 ? Color.accentColor : Look.palette[i - 1])
+                        .fill(i == 0 ? Color(uiColor: .systemBlue) : Look.palette[i - 1])
                         .frame(width: IconGrid.size, height: IconGrid.size)
                         .overlay {
                             if store.accentIndex == index {
@@ -329,5 +336,13 @@ struct AccentPage: View {
         }
         .navigationTitle("App color")
         .navigationBarBackButtonHidden(nav.rail)
+    }
+}
+
+extension View {
+    /// The app's color on a system control that keeps the color it was
+    /// drawn with (pickers): redrawn whenever the color changes.
+    func systemTint(_ store: Store) -> some View {
+        tint(store.accent).id(store.accentKey)
     }
 }

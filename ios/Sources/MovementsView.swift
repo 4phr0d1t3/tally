@@ -137,7 +137,7 @@ struct PeriodBar: View {
                 PeriodCapsule()
             }
         }
-        .padding(.horizontal, 16)
+        .listEdges()
         // Room under the screen's top edge.
         .padding(.top, 16)
         .padding(.bottom, 8)
@@ -205,6 +205,9 @@ struct PeriodMenu: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 4)
         }
+        // A menu's label takes the app's color otherwise; white like the
+        // arrows.
+        .tint(.primary)
     }
 }
 
@@ -257,6 +260,13 @@ struct SearchCapsule: View {
 }
 
 extension View {
+    /// The same side margins as a list's rows: 20 points from the screen,
+    /// or none where the safe area is already wider (the Duo's column), so
+    /// a bar over a list lines up with it.
+    func listEdges() -> some View {
+        modifier(ListEdges())
+    }
+
     /// A bar over the top of a scrolling page. On iOS 26 the content fades
     /// under it as under the system's bars.
     @ViewBuilder
@@ -306,6 +316,12 @@ struct MovementRow: View {
                     .lineLimit(1)
             }
             Spacer()
+            if movement.outOfBudget {
+                Image(systemName: "nosign")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(Text("Out of budgets"))
+            }
             Text(movement.amountText)
                 .foregroundStyle(amountColor)
                 .monospacedDigit()
@@ -344,5 +360,15 @@ struct MovementRow: View {
         case .transfer: .secondary
         case .expense: .primary
         }
+    }
+}
+
+private struct ListEdges: ViewModifier {
+    @Environment(Nav.self) private var nav
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, 20)
+            .padding(.trailing, nav.rail ? 0 : 20)
     }
 }

@@ -10,7 +10,8 @@
 //! | 4..6  | income category  | u16, the one new income starts with   |
 //! | 6     | accent           | u8: 0 the system's, n palette n - 1, 255 the user's own |
 //! | 7..10 | own accent       | red, green, blue                      |
-//! | 10..32 | reserved        | zero                                  |
+//! | 10     | insights         | u8: 1 leave out what is out of budgets |
+//! | 11..32 | reserved         | zero                                  |
 //!
 //! These were reserved bytes before, so older files read as Monday,
 //! category 0 ("Other") for both, and the system's accent.
@@ -36,6 +37,7 @@ const EXPENSE_CATEGORY: usize = 2;
 const INCOME_CATEGORY: usize = 4;
 const ACCENT: usize = 6;
 const ACCENT_RGB: usize = 7;
+const INSIGHTS: usize = 10;
 /// `accent` for the user's own color.
 pub const OWN_ACCENT: u8 = 255;
 
@@ -131,6 +133,18 @@ impl Settings {
     /// I/O failures; on error nothing changes in memory.
     pub fn set_accent_rgb(&mut self, rgb: [u8; 3]) -> io::Result<()> {
         self.write(ACCENT, &[OWN_ACCENT, rgb[0], rgb[1], rgb[2]])
+    }
+
+    /// Whether Insights leave out movements marked out of budgets.
+    #[must_use]
+    pub fn insights_skip_out_of_budget(&self) -> bool {
+        self.slot[INSIGHTS] == 1
+    }
+
+    /// # Errors
+    /// I/O failures; on error nothing changes in memory.
+    pub fn set_insights_skip_out_of_budget(&mut self, skip: bool) -> io::Result<()> {
+        self.set(INSIGHTS, u8::from(skip))
     }
 
     fn set(&mut self, byte: usize, value: u8) -> io::Result<()> {

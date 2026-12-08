@@ -7,8 +7,10 @@
 //! The Swift side is generated from this crate: see `ios/build-rust.sh`.
 
 mod book;
+mod budgets;
 mod dates;
 mod error;
+mod insights;
 mod model;
 mod period;
 
