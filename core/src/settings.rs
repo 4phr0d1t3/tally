@@ -8,8 +8,9 @@
 //! | 1     | week start       | u8: 0 Monday, 1 Sunday, 2 Saturday    |
 //! | 2..4  | expense category | u16, the one new expenses start with  |
 //! | 4..6  | income category  | u16, the one new income starts with   |
-//! | 6     | accent           | u8: 0 the system's, n palette n - 1   |
-//! | 7..32 | reserved         | zero                                  |
+//! | 6     | accent           | u8: 0 the system's, n palette n - 1, 255 the user's own |
+//! | 7..10 | own accent       | red, green, blue                      |
+//! | 10..32 | reserved        | zero                                  |
 //!
 //! These were reserved bytes before, so older files read as Monday,
 //! category 0 ("Other") for both, and the system's accent.
@@ -34,6 +35,9 @@ const WEEK_START: usize = 1;
 const EXPENSE_CATEGORY: usize = 2;
 const INCOME_CATEGORY: usize = 4;
 const ACCENT: usize = 6;
+const ACCENT_RGB: usize = 7;
+/// `accent` for the user's own color.
+pub const OWN_ACCENT: u8 = 255;
 
 impl Settings {
     /// Opens the settings file at `path`, creating it with the defaults if it
@@ -111,6 +115,24 @@ impl Settings {
         self.set(ACCENT, value)
     }
 
+    /// The user's own accent color, red, green and blue.
+    #[must_use]
+    pub fn accent_rgb(&self) -> [u8; 3] {
+        [
+            self.slot[ACCENT_RGB],
+            self.slot[ACCENT_RGB + 1],
+            self.slot[ACCENT_RGB + 2],
+        ]
+    }
+
+    /// Makes `rgb` the accent, in one write.
+    ///
+    /// # Errors
+    /// I/O failures; on error nothing changes in memory.
+    pub fn set_accent_rgb(&mut self, rgb: [u8; 3]) -> io::Result<()> {
+        self.write(ACCENT, &[OWN_ACCENT, rgb[0], rgb[1], rgb[2]])
+    }
+
     fn set(&mut self, byte: usize, value: u8) -> io::Result<()> {
         self.write(byte, &[value])
     }
@@ -148,6 +170,11 @@ mod tests {
         s.set_accent(5).unwrap();
         let s = Settings::open(&path).unwrap();
         assert_eq!(s.accent(), 5);
+        let mut s = s;
+        s.set_accent_rgb([10, 20, 30]).unwrap();
+        let s = Settings::open(&path).unwrap();
+        assert_eq!((s.accent(), s.accent_rgb()), (OWN_ACCENT, [10, 20, 30]));
+        assert_eq!(s.currency_index(), 2);
         assert_eq!((s.currency_index(), s.week_start()), (2, 1));
         assert_eq!(
             (s.default_category(false), s.default_category(true)),

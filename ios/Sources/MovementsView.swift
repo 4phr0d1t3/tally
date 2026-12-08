@@ -1,11 +1,13 @@
 import SwiftUI
+import UIKit
 
-/// The movements of a period, by day, newest first. Tap one to edit it.
+/// The movements of a period, by day, newest first. Tap one to edit it;
+/// swipe sideways to go to the next or the previous period.
 ///
-/// The magnifier swaps the period for a search through every movement.
-/// With the Duo's rail, the controls are a bar of round buttons; without
-/// it, they go in the system's navigation bar, which shares the status
-/// bar's row on wide screens.
+/// The magnifier searches every movement, the filter button keeps only some.
+/// With the Duo's rail, both are in the rail and the period is a capsule
+/// over the list; without it, everything goes in the system's navigation
+/// bar, which shares the status bar's row on wide screens.
 struct MovementsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
@@ -30,33 +32,40 @@ struct MovementsView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(swipe)
+            .sensoryFeedback(.selection, trigger: store.anchor)
             .overlay {
-                if store.searching {
-                    if !store.query.isEmpty && store.results.isEmpty {
+                if store.shownDays.isEmpty {
+                    if store.searching && !store.query.isEmpty {
                         ContentUnavailableView.search(text: store.query)
+                    } else if !store.filter.isEmpty {
+                        ContentUnavailableView(
+                            "No movements",
+                            systemImage: "line.3.horizontal.decrease",
+                            description: Text("None match the filters."))
+                    } else {
+                        ContentUnavailableView(
+                            "No movements",
+                            systemImage: "list.bullet",
+                            description: Text("Movements you add show up here."))
                     }
-                } else if store.days.isEmpty {
-                    ContentUnavailableView(
-                        "No movements",
-                        systemImage: "list.bullet",
-                        description: Text("Movements you add show up here."))
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(nav.rail ? .hidden : .visible, for: .navigationBar)
             .toolbar {
                 if !nav.rail && !store.searching {
-                    ToolbarItem(placement: .topBarLeading) {
+                    // One capsule: the system groups a group's items.
+                    ToolbarItemGroup(placement: .principal) {
                         Button("Previous", systemImage: "chevron.left") { store.shift(-1) }
                             .disabled(!store.canShift)
-                    }
-                    ToolbarItem(placement: .principal) {
-                        PeriodMenu(glass: false)
-                    }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        PeriodMenu()
                         Button("Next", systemImage: "chevron.right") { store.shift(1) }
                             .disabled(!store.canShift)
+                    }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
                         Button("Search", systemImage: "magnifyingglass") { store.startSearch() }
+                        FilterToolbarButton()
                         Button("Add", systemImage: "plus") { nav.sheet = .newMovement }
                     }
                 }
@@ -64,8 +73,9 @@ struct MovementsView: View {
                     ToolbarItem(placement: .principal) {
                         SearchField(focus: $searchFocused)
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Close search", systemImage: "xmark") { store.endSearch() }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        FilterToolbarButton()
+                        Button("Close search", systemImage: "xmark") { closeMovementSearch(store) }
                     }
                 }
             }
@@ -75,28 +85,56 @@ struct MovementsView: View {
             .onChange(of: store.searching) { _, on in searchFocused = on }
         }
     }
+
+    /// Sideways and mostly flat, far enough: the next period to the left,
+    /// the previous one to the right, as pages turn.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { drag in
+                let dx = drag.translation.width
+                let dy = drag.translation.height
+                guard !store.searching, store.canShift, abs(dx) > 80, abs(dx) > abs(dy) * 2 else { return }
+                withAnimation(.snappy) { store.shift(dx < 0 ? 1 : -1) }
+            }
+    }
 }
 
-/// The Duo's bar: previous, the period and next, as round buttons; while
-/// searching, the search field (search opens and closes from the rail).
+/// Closes the search, the keyboard going down with it.
+@MainActor
+func closeMovementSearch(_ store: Store) {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    withAnimation { store.endSearch() }
+}
+
+/// The filter button of the navigation bar; filled while filters are on.
+struct FilterToolbarButton: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+
+    var body: some View {
+        Button(
+            "Filters",
+            systemImage: store.filter.isEmpty
+                ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill"
+        ) {
+            nav.sheet = .filters
+        }
+    }
+}
+
+/// The Duo's bar: the period between previous and next, in one capsule;
+/// while searching, the search field (search opens and closes from the
+/// rail).
 struct PeriodBar: View {
     @Environment(Store.self) private var store
     var searchFocus: FocusState<Bool>.Binding
 
     var body: some View {
-        HStack(spacing: 12) {
+        Group {
             if store.searching {
                 SearchField(focus: searchFocus)
             } else {
-                RoundButton(systemImage: "chevron.left", label: "Previous") { store.shift(-1) }
-                    .disabled(!store.canShift)
-                    .opacity(store.canShift ? 1 : 0.4)
-                Spacer(minLength: 0)
-                PeriodMenu(glass: true)
-                Spacer(minLength: 0)
-                RoundButton(systemImage: "chevron.right", label: "Next") { store.shift(1) }
-                    .disabled(!store.canShift)
-                    .opacity(store.canShift ? 1 : 0.4)
+                PeriodCapsule()
             }
         }
         .padding(.horizontal, 16)
@@ -106,11 +144,41 @@ struct PeriodBar: View {
     }
 }
 
+/// Previous, the period's name (a tap picks another) and next, in one glass
+/// capsule as tall as the round buttons.
+struct PeriodCapsule: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        HStack(spacing: 0) {
+            arrow("chevron.left", "Previous", -1)
+            PeriodMenu()
+                .frame(maxWidth: .infinity)
+            arrow("chevron.right", "Next", 1)
+        }
+        .frame(height: RoundButton.size)
+        .glass(Capsule())
+    }
+
+    private func arrow(_ icon: String, _ label: LocalizedStringKey, _ delta: Int32) -> some View {
+        Button {
+            withAnimation(.snappy) { store.shift(delta) }
+        } label: {
+            Glyph(name: icon, size: RoundButton.size)
+                .foregroundStyle(.primary)
+                .frame(width: RoundButton.size + 8, height: RoundButton.size)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!store.canShift)
+        .opacity(store.canShift ? 1 : 0.35)
+        .accessibilityLabel(Text(label))
+    }
+}
+
 /// The period's name; a tap picks another.
 struct PeriodMenu: View {
     @Environment(Store.self) private var store
-    /// In a capsule of its own (the system's bar draws its own).
-    let glass: Bool
 
     private static let choices: [(LocalizedStringKey, Period)] = [
         ("Day", .day),
@@ -135,18 +203,8 @@ struct PeriodMenu: View {
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold))
             }
             .foregroundStyle(.primary)
-            .padding(.horizontal, glass ? 16 : 4)
-            .frame(height: glass ? RoundButton.size : nil)
-            .modifier(GlassIf(on: glass))
+            .padding(.horizontal, 4)
         }
-    }
-}
-
-private struct GlassIf: ViewModifier {
-    let on: Bool
-
-    func body(content: Content) -> some View {
-        if on { content.glass(Capsule()) } else { content }
     }
 }
 
@@ -164,7 +222,8 @@ struct SearchField: View {
     }
 }
 
-/// A search field in a glass capsule, as tall as the round buttons.
+/// A search field in a glass capsule, as tall as the round buttons, with a
+/// button that clears it.
 struct SearchCapsule: View {
     let prompt: LocalizedStringKey
     @Binding var text: String
@@ -177,8 +236,21 @@ struct SearchCapsule: View {
                 .focused(focus)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Clear"))
+            }
         }
-        .padding(.horizontal, 16)
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
         .frame(maxWidth: .infinity, minHeight: RoundButton.size)
         .glass(Capsule())
     }

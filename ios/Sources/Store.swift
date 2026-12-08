@@ -1,5 +1,6 @@
 import Observation
 import SwiftUI
+import UIKit
 
 /// The user's data as the screens see it. Rust (`Book`) keeps the files and
 /// does the math; this keeps what is on screen and reloads it after changes.
@@ -14,12 +15,15 @@ final class Store {
     /// Searching every movement instead of showing a period.
     private(set) var searching = false
     private(set) var query = ""
-    private(set) var results: [DayGroup] = []
     /// Every movement, while searching.
     private var everything: [DayGroup] = []
+    /// Which movements the list keeps.
+    private(set) var filter = MovementFilter()
 
-    /// What the movements list shows.
-    var shownDays: [DayGroup] { searching ? results : days }
+    /// What the movements list shows: the period, or while searching every
+    /// movement that matches (all of them while the search is empty), and
+    /// only those the filter keeps; each day with the total of those.
+    private(set) var shownDays: [DayGroup] = []
     private(set) var wallets: [WalletInfo] = []
     private(set) var categories: [CategoryInfo] = []
     private(set) var groups: [GroupInfo] = []
@@ -31,7 +35,18 @@ final class Store {
     /// The app's color for what is chosen or on: 0 the system's, `n` the
     /// palette's `n - 1`.
     private(set) var accentIndex: UInt8 = 0
-    var accent: Color { accentIndex == 0 ? .accentColor : Look.color(accentIndex - 1) }
+    /// The user's own accent (`accentIndex` 255), red, green and blue
+    /// (Rust's Vec<u8> arrives as Data).
+    private(set) var accentRGB = Data([0, 0, 0])
+    var accent: Color {
+        switch accentIndex {
+        case 0: .accentColor
+        case Self.ownAccent where accentRGB.count == 3:
+            Color(red: Double(accentRGB[0]) / 255, green: Double(accentRGB[1]) / 255, blue: Double(accentRGB[2]) / 255)
+        default: Look.color(accentIndex - 1)
+        }
+    }
+    static let ownAccent: UInt8 = 255
     /// The categories new expenses and new income start with.
     private(set) var defaultExpense: UInt16 = 0
     private(set) var defaultIncome: UInt16 = 0
@@ -57,48 +72,57 @@ final class Store {
         currencyIndex = book.currencyIndex()
         weekStart = book.weekStart()
         accentIndex = book.accent()
+        accentRGB = book.accentRgb()
         defaultExpense = book.defaultCategory(kind: .expense) ?? 0
         defaultIncome = book.defaultCategory(kind: .income) ?? 0
         if searching {
             everything = book.days(period: .all, anchor: anchor)
-            refreshSearch()
         }
+        refreshShown()
     }
 
-    // MARK: Search
+    // MARK: Search and filter
 
     func startSearch() {
         everything = book.days(period: .all, anchor: anchor)
         query = ""
-        results = []
         searching = true
+        refreshShown()
     }
 
     func endSearch() {
         searching = false
         query = ""
-        results = []
         everything = []
+        refreshShown()
     }
 
     func setQuery(_ text: String) {
         query = text
-        refreshSearch()
+        refreshShown()
     }
 
-    /// The days with movements that match, each with the total of those.
-    private func refreshSearch() {
+    func setFilter(_ new: MovementFilter) {
+        filter = new
+        refreshShown()
+    }
+
+    private func refreshShown() {
         let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else {
-            results = []
-            return
-        }
         // "350" finds $350.50 and "1,200" finds $1,200.00: digits only.
         let digits = q.filter(\.isNumber)
-        results = everything.compactMap { day in
-            let found = day.movements.filter { matches($0, q, digits) }
-            guard !found.isEmpty else { return nil }
-            let total = found.reduce(Int64(0)) { sum, m in
+        let source = searching ? everything : days
+        if (!searching || q.isEmpty) && filter.isEmpty {
+            shownDays = source
+            return
+        }
+        shownDays = source.compactMap { day in
+            let kept = day.movements.filter { m in
+                filter.keeps(m) && (!searching || q.isEmpty || matches(m, q, digits))
+            }
+            guard !kept.isEmpty else { return nil }
+            if kept.count == day.movements.count { return day }
+            let total = kept.reduce(Int64(0)) { sum, m in
                 switch m.kind {
                 case .income: sum + m.amountCents
                 case .expense: sum - m.amountCents
@@ -108,7 +132,7 @@ final class Store {
             let text = book.formatMoney(cents: abs(total))
             return DayGroup(
                 date: day.date, totalCents: total,
-                totalText: total > 0 ? "+" + text : text, movements: found)
+                totalText: total > 0 ? "+" + text : text, movements: kept)
         }
     }
 
@@ -127,11 +151,14 @@ final class Store {
         period = new
         anchor = book.today()
         days = book.days(period: period, anchor: anchor)
+        refreshShown()
     }
 
     func shift(_ delta: Int32) {
+        guard canShift else { return }
         anchor = book.shiftPeriod(period: period, anchor: anchor, delta: delta)
         days = book.days(period: period, anchor: anchor)
+        refreshShown()
     }
 
     var canShift: Bool { period != .all }
@@ -175,6 +202,15 @@ final class Store {
 
     func setAccent(_ index: UInt8) {
         try? book.setAccent(accent: index)
+        reload()
+    }
+
+    /// Makes `color` the app's own accent.
+    func setAccent(_ color: Color) {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        func byte(_ v: CGFloat) -> UInt8 { UInt8(max(0, min(255, (v * 255).rounded()))) }
+        try? book.setAccentRgb(red: byte(r), green: byte(g), blue: byte(b))
         reload()
     }
 
@@ -242,6 +278,29 @@ final class Store {
         } catch {
             return error.localizedDescription
         }
+    }
+}
+
+/// Which movements the list keeps. An empty set keeps them all; sets
+/// combine (a movement must pass each one that is not empty).
+struct MovementFilter: Equatable {
+    var kinds: Set<MoveKind> = []
+    /// Category types.
+    var groups: Set<UInt8> = []
+    var categories: Set<UInt16> = []
+    /// A transfer passes if it leaves or reaches one of them.
+    var wallets: Set<UInt16> = []
+
+    var isEmpty: Bool { kinds.isEmpty && groups.isEmpty && categories.isEmpty && wallets.isEmpty }
+
+    func keeps(_ m: Movement) -> Bool {
+        if !kinds.isEmpty && !kinds.contains(m.kind) { return false }
+        if !groups.isEmpty && !(m.category.map { groups.contains($0.group) } ?? false) { return false }
+        if !categories.isEmpty && !(m.category.map { categories.contains($0.index) } ?? false) { return false }
+        if !wallets.isEmpty && !wallets.contains(m.from.index) && !(m.to.map { wallets.contains($0.index) } ?? false) {
+            return false
+        }
+        return true
     }
 }
 

@@ -230,9 +230,23 @@ impl Book {
         Ok(s.settings.set_default_category(income, category)?)
     }
 
-    /// The app's accent color: 0 the system's, `n` the palette's `n - 1`.
+    /// The app's accent color: 0 the system's, `n` the palette's `n - 1`,
+    /// 255 the user's own (see `accent_rgb`).
     pub fn accent(&self) -> u8 {
         self.lock().settings.accent()
+    }
+
+    /// The user's own accent color, red, green and blue.
+    pub fn accent_rgb(&self) -> Vec<u8> {
+        self.lock().settings.accent_rgb().to_vec()
+    }
+
+    /// Makes the user's own color the accent.
+    ///
+    /// # Errors
+    /// I/O failures.
+    pub fn set_accent_rgb(&self, red: u8, green: u8, blue: u8) -> Result<()> {
+        Ok(self.lock().settings.set_accent_rgb([red, green, blue])?)
     }
 
     /// # Errors
@@ -592,7 +606,12 @@ impl State {
             index: index as u64,
             kind: move_kind(r.kind),
             amount_cents: r.amount_cents,
-            amount_text: flow_text(currency, signed),
+            // A transfer neither adds nor takes away: in parentheses.
+            amount_text: if r.kind == Kind::Transfer {
+                format!("({})", currency.format(r.amount_cents))
+            } else {
+                flow_text(currency, signed)
+            },
             name: self.names.get(r.note).unwrap_or("").to_owned(),
             category: match r.kind {
                 Kind::Transfer => None,

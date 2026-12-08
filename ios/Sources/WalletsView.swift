@@ -60,6 +60,13 @@ struct TotalsPager: View {
     private struct Page {
         let title: LocalizedStringKey
         let money: Money
+        var savings = false
+    }
+
+    /// Green above zero, red below; savings above zero in blue.
+    private func color(of page: Page) -> Color {
+        if page.money.cents > 0 && page.savings { return .blue }
+        return Look.moneyColor(page.money.cents)
     }
 
     var body: some View {
@@ -68,7 +75,7 @@ struct TotalsPager: View {
                 Page(title: "Total balance", money: t.all),
                 Page(title: "In your favor", money: t.positive),
                 Page(title: "Debt", money: t.debt),
-                Page(title: "Savings", money: t.savings),
+                Page(title: "Savings", money: t.savings, savings: true),
             ]
             VStack(spacing: 10) {
                 TabView(selection: $page) {
@@ -83,7 +90,7 @@ struct TotalsPager: View {
                                 .monospacedDigit()
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.5)
-                                .foregroundStyle(pages[i].money.cents < 0 ? Color.red : Color.primary)
+                                .foregroundStyle(color(of: pages[i]))
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                         }
                         .tag(i)

@@ -34,6 +34,7 @@ struct MovementForm: View {
             Section {
                 MoneyField(cents: $cents, focus: $focus, large: true)
                 TextField("Description", text: $name)
+                    .limit($name, bytes: Limits.movementName)
                     .focused($focus, equals: .name)
                     .submitLabel(.done)
             }
@@ -68,7 +69,8 @@ struct MovementForm: View {
         .formControls(
             cancel: { dismiss() }, save: save, remove: editing == nil ? nil : Removal(icon: "trash", label: "Delete movement", action: { confirmDelete = true }),
             keyboard: focus != nil, hideKeyboard: { focus = nil })
-        .confirmationDialog("Delete this movement?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Delete this movement?", isPresented: $confirmDelete) {
+            Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive, action: delete)
         }
         .errorAlert($error)
@@ -149,13 +151,14 @@ struct WalletForm: View {
                 HStack(spacing: 12) {
                     Badge(icon: icon, color: Look.color(color), size: 54)
                     TextField("Name", text: $name)
+                        .limit($name, bytes: Limits.itemName)
                         .font(.title3)
                         .focused($focus, equals: .name)
                         .submitLabel(.done)
                 }
                 IconSwitch(selection: $savings, options: [
                     .init(value: false, icon: "cart.fill", color: .green, label: "Spending"),
-                    .init(value: true, icon: "banknote.fill", color: .blue, label: "Savings"),
+                    .init(value: true, icon: "lock.fill", color: .blue, label: "Savings"),
                 ])
             }
             if editing == nil {
@@ -187,7 +190,8 @@ struct WalletForm: View {
         .formControls(
             cancel: { dismiss() }, save: save, remove: editing == nil ? nil : Removal(icon: "archivebox", label: "Archive wallet", action: { confirmArchive = true }),
             keyboard: focus != nil, hideKeyboard: { focus = nil })
-        .confirmationDialog("Archive this wallet?", isPresented: $confirmArchive, titleVisibility: .visible) {
+        .alert("Archive this wallet?", isPresented: $confirmArchive) {
+            Button("Cancel", role: .cancel) {}
             Button("Archive", role: .destructive, action: archive)
         }
         .errorAlert($error)
@@ -250,6 +254,7 @@ struct CategoryForm: View {
                 HStack(spacing: 12) {
                     Badge(icon: icon, color: store.groupColor(group), size: 54)
                     TextField("Name", text: $name)
+                        .limit($name, bytes: Limits.itemName)
                         .font(.title3)
                         .focused($focus, equals: .name)
                         .submitLabel(.done)
@@ -275,7 +280,8 @@ struct CategoryForm: View {
         .formControls(
             cancel: { dismiss() }, save: save, remove: (editing?.locked ?? true) ? nil : Removal(icon: "archivebox", label: "Archive category", action: { confirmArchive = true }),
             keyboard: focus != nil, hideKeyboard: { focus = nil })
-        .confirmationDialog("Archive this category?", isPresented: $confirmArchive, titleVisibility: .visible) {
+        .alert("Archive this category?", isPresented: $confirmArchive) {
+            Button("Cancel", role: .cancel) {}
             Button("Archive", role: .destructive, action: archive)
         }
         .errorAlert($error)
@@ -330,6 +336,7 @@ struct GroupForm: View {
         Form {
             Section {
                 TextField("Name", text: $name, prompt: Text(Look.groupName(group.index)))
+                    .limit($name, bytes: Limits.itemName)
                     .focused($focus, equals: .name)
                     .submitLabel(.done)
             } footer: {
@@ -842,5 +849,153 @@ extension BookError {
         case .LastWallet: String(localized: "You need at least one wallet.")
         case .LockedCategory: String(localized: "This category can't be archived.")
         }
+    }
+}
+
+// MARK: Filters
+
+/// Which movements the list keeps: kinds, category types, categories and
+/// wallets. Nothing chosen in a group keeps them all.
+struct FiltersView: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+    @Environment(\.dismiss) private var dismiss
+    @State private var filter = MovementFilter()
+    @State private var loaded = false
+
+    private static let kinds: [(MoveKind, String, Color, LocalizedStringKey)] = [
+        (.income, "arrow.up", .green, "Income"),
+        (.expense, "arrow.down", .red, "Expense"),
+        (.transfer, "arrow.right", .blue, "Transfer"),
+    ]
+
+    var body: some View {
+        Form {
+            Section("Kind") {
+                ForEach(Self.kinds.indices, id: \.self) { i in
+                    let kind = Self.kinds[i]
+                    row(on: filter.kinds.contains(kind.0)) {
+                        filter.kinds.formSymmetricDifference([kind.0])
+                    } label: {
+                        Glyph(name: kind.1, size: 40)
+                            .foregroundStyle(kind.2)
+                            .frame(width: 40, height: 40)
+                        Text(kind.3)
+                    }
+                }
+            }
+            Section("Types") {
+                ForEach(store.categoryGroups, id: \.group) { section in
+                    row(on: filter.groups.contains(section.group)) {
+                        filter.groups.formSymmetricDifference([section.group])
+                    } label: {
+                        Circle()
+                            .fill(store.groupColor(section.group))
+                            .frame(width: 14, height: 14)
+                            .frame(width: 40, height: 40)
+                        Text(store.groupName(section.group))
+                    }
+                }
+            }
+            Section("Categories") {
+                ForEach(store.categories, id: \.index) { c in
+                    row(on: filter.categories.contains(c.index)) {
+                        filter.categories.formSymmetricDifference([c.index])
+                    } label: {
+                        Badge(icon: c.icon, color: store.groupColor(c.group))
+                        Text(c.name)
+                    }
+                }
+            }
+            Section("Wallets") {
+                ForEach(store.wallets, id: \.index) { w in
+                    row(on: filter.wallets.contains(w.index)) {
+                        filter.wallets.formSymmetricDifference([w.index])
+                    } label: {
+                        Badge(icon: w.icon, color: Look.color(w.color))
+                        Text(w.name)
+                    }
+                }
+            }
+            if !nav.rail && !filter.isEmpty {
+                Section {
+                    Button("Clear filters", role: .destructive) { filter = MovementFilter() }
+                }
+            }
+        }
+        .navigationTitle("Filters")
+        .navigationBarTitleDisplayMode(.inline)
+        .formControls(
+            cancel: { dismiss() },
+            save: {
+                store.setFilter(filter)
+                dismiss()
+            },
+            remove: filter.isEmpty
+                ? nil
+                : Removal(icon: "line.3.horizontal.decrease", label: "Clear filters", action: {
+                    filter = MovementFilter()
+                }),
+            keyboard: false, hideKeyboard: {})
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            filter = store.filter
+        }
+    }
+
+    /// A row that turns one filter on and off, with a check while on.
+    private func row<Label: View>(
+        on: Bool, toggle: @escaping () -> Void, @ViewBuilder label: () -> Label
+    ) -> some View {
+        Button(action: toggle) {
+            HStack(spacing: 12) {
+                label()
+                Spacer()
+                if on {
+                    Image(systemName: "checkmark")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.tint)
+                }
+            }
+        }
+        .tint(.primary)
+    }
+}
+
+// MARK: Limits
+
+/// Longest names, in bytes: what the files hold (from Rust).
+enum Limits {
+    static let movementName = Int(nameLimits().first ?? 32)
+    static let itemName = Int(nameLimits().last ?? 24)
+}
+
+extension View {
+    /// Keeps `text` within `bytes` (cut at a character), and shows how much
+    /// is used only once it gets close: the last 8.
+    func limit(_ text: Binding<String>, bytes: Int) -> some View {
+        modifier(TextLimit(text: text, max: bytes))
+    }
+}
+
+private struct TextLimit: ViewModifier {
+    @Binding var text: String
+    let max: Int
+
+    func body(content: Content) -> some View {
+        let used = text.utf8.count
+        content
+            .onChange(of: text) { _, new in
+                if new.utf8.count > max { text = cutText(text: new, max: UInt32(max)) }
+            }
+            .overlay(alignment: .trailing) {
+                if used >= max - 8 {
+                    Text(verbatim: "\(used)/\(max)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(used >= max ? Color.red : Color.secondary)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }

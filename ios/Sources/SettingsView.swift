@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Currency, categories and types.
 struct SettingsView: View {
@@ -35,8 +36,12 @@ struct SettingsView: View {
                     Text(Self.day(1)).tag(WeekStart.sunday)
                     Text(Self.day(7)).tag(WeekStart.saturday)
                 }
-                Section("App color") {
-                    AccentGrid()
+                NavigationLink(value: Page.appColor) {
+                    LabeledContent("App color") {
+                        Circle()
+                            .fill(store.accent)
+                            .frame(width: 22, height: 22)
+                    }
                 }
                 Section {
                     CategoryField(
@@ -66,6 +71,7 @@ struct SettingsView: View {
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .categories: CategoriesView()
+                case .appColor: AccentPage()
                 }
             }
         }
@@ -78,8 +84,13 @@ struct CategoriesView: View {
     @Environment(Nav.self) private var nav
 
     @State private var search = ""
+    @FocusState private var searchFocused: Bool
+
+    /// On the Duo the rail opens the search, the same capsule as everywhere.
+    private var query: String { nav.rail ? nav.categoryQuery : search }
 
     var body: some View {
+        let search = query
         let sections = store.categoryGroups(matching: search)
         List {
             ForEach(sections, id: \.group) { section in
@@ -103,10 +114,38 @@ struct CategoriesView: View {
         .overlay {
             if sections.isEmpty && !search.isEmpty { ContentUnavailableView.search(text: search) }
         }
-        // On the Duo, + is in the rail.
-        .searchThenAdd(text: $search, overList: nav.rail, add: nav.rail ? nil : { nav.sheet = .newCategory })
+        .modifier(CategoriesSearch(search: $search, focused: $searchFocused))
         .navigationTitle("Categories")
         .navigationBarBackButtonHidden(nav.rail)
+        .onDisappear {
+            nav.categorySearching = false
+            nav.categoryQuery = ""
+        }
+    }
+}
+
+/// Categories' search: on the Duo, the capsule over the list that the
+/// rail's magnifier opens; elsewhere, the system's field with + to its right.
+private struct CategoriesSearch: ViewModifier {
+    @Environment(Nav.self) private var nav
+    @Binding var search: String
+    var focused: FocusState<Bool>.Binding
+
+    func body(content: Content) -> some View {
+        if nav.rail {
+            @Bindable var nav = nav
+            content
+                .topBar {
+                    if nav.categorySearching {
+                        SearchCapsule(prompt: "Search", text: $nav.categoryQuery, focus: focused)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                    }
+                }
+                .onChange(of: nav.categorySearching) { _, on in focused.wrappedValue = on }
+        } else {
+            content.searchThenAdd(text: $search, add: { nav.sheet = .newCategory })
+        }
     }
 }
 
@@ -224,6 +263,10 @@ private struct SearchThenAdd: ViewModifier {
                     systemImage: "magnifyingglass", label: "Search",
                     tint: searching ? store.accent : nil
                 ) {
+                    if searching {
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
                     withAnimation { searching.toggle() }
                 }
                 if let add {
@@ -263,5 +306,28 @@ struct AccentGrid: View {
             }
         }
         .padding(.vertical, 8)
+    }
+}
+
+/// The app's color: one of the palette, or the user's own from the
+/// system's color picker (grid, spectrum, sliders, hex).
+struct AccentPage: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+
+    var body: some View {
+        Form {
+            Section {
+                AccentGrid()
+            }
+            Section {
+                ColorPicker(
+                    "Your own color",
+                    selection: Binding(get: { store.accent }, set: { store.setAccent($0) }),
+                    supportsOpacity: false)
+            }
+        }
+        .navigationTitle("App color")
+        .navigationBarBackButtonHidden(nav.rail)
     }
 }

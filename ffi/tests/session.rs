@@ -84,7 +84,7 @@ fn a_whole_session() {
     assert_eq!(days[0].total_text, "+$1,700.00");
     let first = &days[0].movements[0];
     assert_eq!(first.kind, MoveKind::Transfer);
-    assert_eq!(first.amount_text, "$100.00");
+    assert_eq!(first.amount_text, "($100.00)");
     assert_eq!(first.to.as_ref().map(|w| w.name.as_str()), Some("Cash"));
 
     // Editing keeps the name slot; moving it to yesterday leaves today.

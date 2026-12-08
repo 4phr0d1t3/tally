@@ -24,7 +24,7 @@ enum Tab: Hashable, CaseIterable {
 
 /// Pages pushed inside Settings.
 enum Page: Hashable {
-    case categories
+    case categories, appColor
 }
 
 /// The forms, shown as sheets.
@@ -33,6 +33,7 @@ enum Sheet: Identifiable, Hashable {
     case newWallet, editWallet(WalletInfo)
     case newCategory, editCategory(CategoryInfo)
     case editGroup(GroupInfo)
+    case filters
 
     var id: Self { self }
 }
@@ -51,6 +52,9 @@ final class Nav {
     /// Where its first button starts: under the system's indicators.
     var railTop: CGFloat = 0
     var screenHeight: CGFloat = 0
+    /// Split View on the Duo's left: no column from the system, so one of
+    /// our own this wide is kept clear on the right (0 otherwise).
+    var reserved: CGFloat = 0
 
     /// What **+** opens here, if anything.
     var plus: Sheet? {
@@ -66,6 +70,11 @@ final class Nav {
     /// Wallets: dragging rows into another order.
     var reordering = false
 
+    /// Settings, Categories: the search the rail opens, and its text.
+    var categorySearching = false
+    var categoryQuery = ""
+    var onCategories: Bool { tab == .settings && settingsPath.last == .categories }
+
     func back() {
         if !settingsPath.isEmpty { settingsPath.removeLast() }
     }
@@ -75,7 +84,13 @@ struct RootView: View {
     @Environment(Store.self) private var store
     @State private var nav = Nav()
     @State private var railWidth: CGFloat = 0
+    /// The column's width the last time the system gave one: what Split
+    /// View on the left keeps clear.
+    @AppStorage("railWidth") private var learnedRailWidth: Double = 0
     private static let statusShift: CGFloat = 6.5
+    /// How far left of the column's middle the system centers its status;
+    /// none where there is no status to line up with.
+    private var shift: CGFloat { nav.reserved > 0 ? 0 : Self.statusShift }
 
     var body: some View {
         Group {
@@ -96,6 +111,7 @@ struct RootView: View {
                             .accessibilityHidden(!shown)
                     }
                 }
+                .safeAreaPadding(.trailing, nav.reserved)
                 .overlay {
                     // Placed in screen coordinates, centered under the
                     // system's time and indicators, which sit a little left
@@ -105,7 +121,7 @@ struct RootView: View {
                         Rail(top: nav.railTop)
                             .frame(width: railWidth, height: screen.size.height)
                             .position(
-                                x: screen.size.width - railWidth / 2 - Self.statusShift,
+                                x: screen.size.width - railWidth / 2 - shift,
                                 y: screen.size.height / 2)
                     }
                     .ignoresSafeArea()
@@ -127,6 +143,7 @@ struct RootView: View {
         }
         .sheet(item: $nav.sheet) { sheet in
             SheetView(sheet: sheet)
+                .safeAreaPadding(.trailing, nav.reserved)
                 .environment(nav)
                 .tint(store.accent)
         }
@@ -150,13 +167,36 @@ struct RootView: View {
 
     /// The rail goes where the safe area is wider on the right than on the
     /// left: the Dynamic Island standing on the right side.
+    ///
+    /// In Split View on the left of the Duo the system gives no column (its
+    /// status is on the other app's side): the app keeps one as wide as the
+    /// last it had, and the same layout as on the right.
     private func measure(_ insets: EdgeInsets, size: CGSize) {
-        railWidth = insets.trailing
-        nav.rail = insets.trailing > insets.leading + 8
-        let screen = size.width + insets.leading + insets.trailing
-        nav.railCenterX = screen - railWidth / 2 - Self.statusShift
-        nav.railTop = Self.statusBottom(screenWidth: screen) + 14
+        let window = size.width + insets.leading + insets.trailing
+        let systemColumn = insets.trailing > insets.leading + 8
+        let leftSplit = !systemColumn && learnedRailWidth > 0 && Self.windowEndsBeforeScreen()
+        if systemColumn { learnedRailWidth = Double(insets.trailing) }
+        railWidth = systemColumn ? insets.trailing : leftSplit ? CGFloat(learnedRailWidth) : 0
+        nav.reserved = leftSplit ? railWidth : 0
+        nav.rail = systemColumn || leftSplit
+        nav.railCenterX = window - railWidth / 2 - shift
+        // As on the right: the whole screen's width tells folded from not.
+        nav.railTop = Self.statusBottom(screenWidth: Self.screenWidth ?? window) + 14
         nav.screenHeight = size.height + insets.top + insets.bottom
+    }
+
+    private static var scene: UIWindowScene? {
+        UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
+    }
+
+    private static var screenWidth: CGFloat? { scene?.screen.bounds.width }
+
+    /// The app's window stops short of the screen's right edge: Split View,
+    /// with the app on the left.
+    private static func windowEndsBeforeScreen() -> Bool {
+        guard let scene, let window = scene.windows.first else { return false }
+        let frame = window.convert(window.bounds, to: scene.screen.coordinateSpace)
+        return frame.maxX < scene.screen.bounds.width - 1
     }
 }
 
@@ -206,6 +246,10 @@ struct Rail: View {
             }
             if nav.tab == .movements {
                 MovementSearchButton()
+                MovementFilterButton()
+            }
+            if nav.onCategories {
+                CategorySearchButton()
             }
             if nav.tab == .wallets {
                 ReorderButton()
@@ -363,11 +407,52 @@ struct MovementSearchButton: View {
             systemImage: "magnifyingglass", label: "Search",
             tint: store.searching ? store.accent : nil
         ) {
-            withAnimation {
-                if store.searching { store.endSearch() } else { store.startSearch() }
+            if store.searching {
+                closeMovementSearch(store)
+            } else {
+                withAnimation { store.startSearch() }
             }
         }
         .accessibilityAddTraits(store.searching ? .isSelected : [])
+    }
+}
+
+/// Opens the filters; in the app's color while some are on.
+struct MovementFilterButton: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+
+    var body: some View {
+        RoundButton(
+            systemImage: "line.3.horizontal.decrease", label: "Filters",
+            tint: store.filter.isEmpty ? nil : store.accent
+        ) {
+            nav.sheet = .filters
+        }
+    }
+}
+
+/// Opens and closes the search in Settings' categories; closing also puts
+/// the keyboard away and clears the text.
+struct CategorySearchButton: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+
+    var body: some View {
+        RoundButton(
+            systemImage: "magnifyingglass", label: "Search",
+            tint: nav.categorySearching ? store.accent : nil
+        ) {
+            if nav.categorySearching {
+                UIApplication.shared.sendAction(
+                    #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            }
+            withAnimation {
+                nav.categorySearching.toggle()
+                if !nav.categorySearching { nav.categoryQuery = "" }
+            }
+        }
+        .accessibilityAddTraits(nav.categorySearching ? .isSelected : [])
     }
 }
 
@@ -452,6 +537,7 @@ struct SheetView: View {
             case .newCategory: CategoryForm(editing: nil)
             case .editCategory(let category): CategoryForm(editing: category)
             case .editGroup(let group): GroupForm(group: group)
+            case .filters: FiltersView()
             }
         }
     }

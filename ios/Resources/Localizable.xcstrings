@@ -192,6 +192,26 @@
         }
       }
     },
+    "Clear": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar"
+          }
+        }
+      }
+    },
+    "Clear filters": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar filtros"
+          }
+        }
+      }
+    },
     "Close search": {
       "localizations": {
         "es": {
@@ -438,6 +458,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gasto"
+          }
+        }
+      }
+    },
+    "Filters": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtros"
           }
         }
       }
@@ -798,6 +828,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sin movimientos"
+          }
+        }
+      }
+    },
+    "None match the filters.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguno coincide con los filtros."
           }
         }
       }
@@ -1208,6 +1248,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Necesitas al menos una cartera."
+          }
+        }
+      }
+    },
+    "Your own color": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu propio color"
           }
         }
       }
