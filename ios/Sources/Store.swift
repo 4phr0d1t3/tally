@@ -73,8 +73,9 @@ final class Store {
     init() throws {
         let dir = URL.applicationSupportDirectory.appending(path: "Tally", directoryHint: .isDirectory)
         book = try Book.open(dir: dir.path(percentEncoded: false), defaults: Defaults.local())
-        anchor = book.today()
-        budgetAnchor = anchor
+        let today = book.today()
+        anchor = today
+        budgetAnchor = today
         currencies = book.currencies()
         reload()
     }
