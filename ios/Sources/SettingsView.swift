@@ -77,7 +77,7 @@ struct SettingsView: View {
                         Button("Support Tally", systemImage: "heart.fill") { nav.sheet = .tips }
                             .buttonStyle(.borderedProminent)
                             .buttonBorderShape(.circle)
-                            .tint(.pink)
+                            .tint(Look.pink)
                     }
                 }
             }

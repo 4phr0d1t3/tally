@@ -276,7 +276,7 @@ struct Rail: View {
                 RoundButton(systemImage: "plus", label: "Add") { nav.sheet = sheet }
             }
             if nav.tab == .settings && nav.settingsPath.isEmpty {
-                RoundButton(systemImage: "heart.fill", label: "Support Tally", tint: .pink) { nav.sheet = .tips }
+                RoundButton(systemImage: "heart.fill", label: "Support Tally", tint: Look.pink) { nav.sheet = .tips }
             }
             if nav.tab == .movements {
                 MovementSearchButton()

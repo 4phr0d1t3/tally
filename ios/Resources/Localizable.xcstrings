@@ -1772,6 +1772,16 @@
         }
       }
     },
+    "Tips aren't available right now": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las propinas no están disponibles por ahora"
+          }
+        }
+      }
+    },
     "To": {
       "localizations": {
         "es": {
@@ -1848,6 +1858,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Viajes"
+          }
+        }
+      }
+    },
+    "Try again later.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intenta más tarde."
           }
         }
       }

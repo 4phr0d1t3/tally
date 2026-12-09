@@ -155,6 +155,9 @@ enum Look {
         0x8E8E93, 0xAC8E68, 0x4CB8E8, 0x9CC244,
     ].map { Color(hex: $0) }
 
+    /// The tip jar's: the system's pink reads as red, more so under glass.
+    static let pink = Color(hex: 0xFF6EB4)
+
     static func symbol(_ icon: UInt8) -> String {
         icons.indices.contains(Int(icon)) ? icons[Int(icon)] : icons[0]
     }
