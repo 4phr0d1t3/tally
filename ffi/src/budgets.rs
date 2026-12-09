@@ -159,12 +159,34 @@ impl State {
             income: vec![0; n],
             expense: vec![0; n],
         };
+        // Money put into a savings wallet from a spending one is saving:
+        // it counts in the first category of the Savings type.
+        let savings = self
+            .categories
+            .active()
+            .find(|(_, c)| c.group == Group::Savings)
+            .map(|(i, _)| i);
+        let is_savings = |w: u16| {
+            self.wallets
+                .get(w)
+                .is_some_and(tally_core::Item::is_savings)
+        };
         for (_, r) in self.ledger.live() {
-            if r.kind == Kind::Transfer || r.is_out_of_budget() {
+            if r.is_out_of_budget() || r.is_starting_balance() {
                 continue;
             }
             let day = local_date(r.timestamp);
             if day < first || day > last {
+                continue;
+            }
+            if r.kind == Kind::Transfer {
+                if let Some(c) = savings
+                    && is_savings(r.to_account)
+                    && !is_savings(r.account)
+                    && let Some(e) = f.expense.get_mut(usize::from(c))
+                {
+                    *e += r.amount_cents;
+                }
                 continue;
             }
             let bucket = if r.kind == Kind::Income {

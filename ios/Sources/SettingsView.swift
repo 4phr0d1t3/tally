@@ -30,14 +30,14 @@ struct SettingsView: View {
                             .tag(UInt8(i))
                     }
                 }
-                .systemTint(store)
+                .tint(.primary)
                 Picker("Week starts on", selection: Binding(get: { store.weekStart }, set: { store.setWeekStart($0) })) {
                     // The system's names for the days, in the user's language.
                     Text(Self.day(2)).tag(WeekStart.monday)
                     Text(Self.day(1)).tag(WeekStart.sunday)
                     Text(Self.day(7)).tag(WeekStart.saturday)
                 }
-                .systemTint(store)
+                .tint(.primary)
                 NavigationLink(value: Page.appColor) {
                     LabeledContent("App color") {
                         Circle()
@@ -65,6 +65,7 @@ struct SettingsView: View {
                 Section {
                     // Types are edited from their header in Categories.
                     NavigationLink("Categories", value: Page.categories)
+                    NavigationLink("Reminders", value: Page.reminders)
                 } footer: {
                     Text(verbatim: Self.version)
                 }
@@ -74,6 +75,7 @@ struct SettingsView: View {
                 switch page {
                 case .categories: CategoriesView()
                 case .appColor: AccentPage()
+                case .reminders: RemindersView()
                 }
             }
         }
@@ -259,8 +261,8 @@ private struct SearchThenAdd: ViewModifier {
         }
     }
 
-    /// Under the system's indicators: +, back and search (in the app's
-    /// color while open).
+    /// Under the system's indicators: +, search (in the app's color while
+    /// open) and back.
     private var column: some View {
         GeometryReader { g in
             let frame = g.frame(in: .global)
@@ -268,7 +270,6 @@ private struct SearchThenAdd: ViewModifier {
                 if let add {
                     RoundButton(systemImage: "plus", label: "Add", action: add)
                 }
-                RoundButton(systemImage: "chevron.left", label: "Back") { dismiss() }
                 RoundButton(
                     systemImage: "magnifyingglass", label: "Search",
                     tint: searching ? store.accent : nil
@@ -279,6 +280,7 @@ private struct SearchThenAdd: ViewModifier {
                     }
                     withAnimation { searching.toggle() }
                 }
+                RoundButton(systemImage: "chevron.left", label: "Back") { dismiss() }
             }
             .offset(
                 x: nav.railCenterX - frame.minX - RoundButton.size / 2,

@@ -11,7 +11,7 @@
 //! | 22..24 | account      | u16  |
 //! | 24..26 | to_account   | u16  |
 //! | 26     | kind         | u8   |
-//! | 27     | flags        | u8: 1 deleted, 2 out of budgets |
+//! | 27     | flags        | u8: 1 deleted, 2 out of budgets, 4 a wallet's starting balance |
 //! | 28..32 | reserved     | zero |
 
 use std::io;
@@ -31,6 +31,9 @@ pub const NO_CATEGORY: u16 = u16::MAX;
 const FLAG_DELETED: u8 = 1;
 /// Left out of budgets: a one-off the user does not want counted.
 const FLAG_OUT_OF_BUDGET: u8 = 2;
+/// What a wallet held when it was added: it counts in its balance, and
+/// nowhere else (not income, not spending).
+const FLAG_STARTING: u8 = 4;
 
 /// Direction of a movement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +92,17 @@ impl Record {
     #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.flags & FLAG_DELETED != 0
+    }
+
+    #[must_use]
+    pub fn is_starting_balance(&self) -> bool {
+        self.flags & FLAG_STARTING != 0
+    }
+
+    #[must_use]
+    pub fn as_starting_balance(mut self) -> Self {
+        self.flags |= FLAG_STARTING;
+        self
     }
 
     #[must_use]

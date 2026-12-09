@@ -12,32 +12,22 @@
         }
       }
     },
-    "%@ more": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ de más"
-          }
-        }
-      }
-    },
-    "%@ to come": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Faltan %@"
-          }
-        }
-      }
-    },
     "+ if the wallet has money; − if you owe it, like a credit card or a loan.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "+ si la cartera tiene dinero; − si lo debes, como una tarjeta de crédito o un préstamo."
+          }
+        }
+      }
+    },
+    "A notice to log the day's expenses, update investments...": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un aviso para registrar los gastos del día, actualizar inversiones..."
           }
         }
       }
@@ -402,6 +392,16 @@
         }
       }
     },
+    "Day of the month": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Día del mes"
+          }
+        }
+      }
+    },
     "Debt": {
       "localizations": {
         "es": {
@@ -442,12 +442,32 @@
         }
       }
     },
+    "Delete reminder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar recordatorio"
+          }
+        }
+      }
+    },
     "Delete this movement?": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "¿Eliminar este movimiento?"
+          }
+        }
+      }
+    },
+    "Delete this reminder?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar este recordatorio?"
           }
         }
       }
@@ -578,6 +598,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cada"
+          }
+        }
+      }
+    },
+    "Every %@ at %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada %@ a las %@"
+          }
+        }
+      }
+    },
+    "Every day": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada día"
+          }
+        }
+      }
+    },
+    "Every day at %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada día a las %@"
+          }
+        }
+      }
+    },
+    "Every month": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada mes"
+          }
+        }
+      }
+    },
+    "Every month on day %lld at %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada mes el día %lld a las %@"
+          }
+        }
+      }
+    },
+    "Every week": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada semana"
           }
         }
       }
@@ -872,6 +952,16 @@
         }
       }
     },
+    "Log today's expenses": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra tus gastos del día"
+          }
+        }
+      }
+    },
     "Maintenance": {
       "localizations": {
         "es": {
@@ -982,6 +1072,16 @@
         }
       }
     },
+    "New reminder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo recordatorio"
+          }
+        }
+      }
+    },
     "New wallet": {
       "localizations": {
         "es": {
@@ -1022,6 +1122,16 @@
         }
       }
     },
+    "No reminders": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin recordatorios"
+          }
+        }
+      }
+    },
     "None match the filters.": {
       "localizations": {
         "es": {
@@ -1038,6 +1148,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sin planear"
+          }
+        }
+      }
+    },
+    "Notifications are off": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notificaciones están apagadas"
           }
         }
       }
@@ -1152,6 +1272,26 @@
         }
       }
     },
+    "Reminder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordatorio"
+          }
+        }
+      }
+    },
+    "Reminders": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordatorios"
+          }
+        }
+      }
+    },
     "Remove from budget": {
       "localizations": {
         "es": {
@@ -1182,12 +1322,32 @@
         }
       }
     },
+    "Repeat": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repetir"
+          }
+        }
+      }
+    },
     "Restaurants": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Restaurantes"
+          }
+        }
+      }
+    },
+    "Review your budget": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa tu presupuesto"
           }
         }
       }
@@ -1332,6 +1492,16 @@
         }
       }
     },
+    "Suggestions": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sugerencias"
+          }
+        }
+      }
+    },
     "Tap the pencil to plan how much to spend, or expect, by category.": {
       "localizations": {
         "es": {
@@ -1358,6 +1528,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Solo este periodo"
+          }
+        }
+      }
+    },
+    "Time": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora"
           }
         }
       }
@@ -1432,6 +1612,16 @@
         }
       }
     },
+    "Turn on notifications for Tally in the Settings app to get reminders.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa las notificaciones de Tally en la app Configuración para recibir recordatorios."
+          }
+        }
+      }
+    },
     "Type": {
       "localizations": {
         "es": {
@@ -1458,6 +1648,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uber"
+          }
+        }
+      }
+    },
+    "Update the value of your investments": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiza el valor de tus inversiones"
           }
         }
       }

@@ -887,49 +887,57 @@ struct FiltersView: View {
 
     var body: some View {
         Form {
-            Section("Kind") {
-                ForEach(Self.kinds.indices, id: \.self) { i in
-                    let kind = Self.kinds[i]
-                    row(on: filter.kinds.contains(kind.0)) {
-                        filter.kinds.formSymmetricDifference([kind.0])
-                    } label: {
-                        Glyph(name: kind.1, size: 40)
-                            .foregroundStyle(kind.2)
-                            .frame(width: 40, height: 40)
-                        Text(kind.3)
+            Section {
+                Drawer(title: "Kind", chosen: filter.kinds.count) {
+                    ForEach(Self.kinds.indices, id: \.self) { i in
+                        let kind = Self.kinds[i]
+                        row(on: filter.kinds.contains(kind.0)) {
+                            filter.kinds.formSymmetricDifference([kind.0])
+                        } label: {
+                            Glyph(name: kind.1, size: 40)
+                                .foregroundStyle(kind.2)
+                                .frame(width: 40, height: 40)
+                            Text(kind.3)
+                        }
                     }
                 }
             }
-            Section("Types") {
-                ForEach(store.categoryGroups, id: \.group) { section in
-                    row(on: filter.groups.contains(section.group)) {
-                        filter.groups.formSymmetricDifference([section.group])
-                    } label: {
-                        Circle()
-                            .fill(store.groupColor(section.group))
-                            .frame(width: 14, height: 14)
-                            .frame(width: 40, height: 40)
-                        Text(store.groupName(section.group))
+            Section {
+                Drawer(title: "Types", chosen: filter.groups.count) {
+                    ForEach(store.categoryGroups, id: \.group) { section in
+                        row(on: filter.groups.contains(section.group)) {
+                            filter.groups.formSymmetricDifference([section.group])
+                        } label: {
+                            Circle()
+                                .fill(store.groupColor(section.group))
+                                .frame(width: 14, height: 14)
+                                .frame(width: 40, height: 40)
+                            Text(store.groupName(section.group))
+                        }
                     }
                 }
             }
-            Section("Categories") {
-                ForEach(store.categories, id: \.index) { c in
-                    row(on: filter.categories.contains(c.index)) {
-                        filter.categories.formSymmetricDifference([c.index])
-                    } label: {
-                        Badge(icon: c.icon, color: store.groupColor(c.group))
-                        Text(c.name)
+            Section {
+                Drawer(title: "Categories", chosen: filter.categories.count) {
+                    ForEach(store.categories, id: \.index) { c in
+                        row(on: filter.categories.contains(c.index)) {
+                            filter.categories.formSymmetricDifference([c.index])
+                        } label: {
+                            Badge(icon: c.icon, color: store.groupColor(c.group))
+                            Text(c.name)
+                        }
                     }
                 }
             }
-            Section("Wallets") {
-                ForEach(store.wallets, id: \.index) { w in
-                    row(on: filter.wallets.contains(w.index)) {
-                        filter.wallets.formSymmetricDifference([w.index])
-                    } label: {
-                        Badge(icon: w.icon, color: Look.color(w.color))
-                        Text(w.name)
+            Section {
+                Drawer(title: "Wallets", chosen: filter.wallets.count) {
+                    ForEach(store.wallets, id: \.index) { w in
+                        row(on: filter.wallets.contains(w.index)) {
+                            filter.wallets.formSymmetricDifference([w.index])
+                        } label: {
+                            Badge(icon: w.icon, color: Look.color(w.color))
+                            Text(w.name)
+                        }
                     }
                 }
             }
@@ -957,6 +965,33 @@ struct FiltersView: View {
             guard !loaded else { return }
             loaded = true
             filter = store.filter
+        }
+    }
+
+    /// A group of filters that opens and closes; open from the start when
+    /// some are chosen, with how many beside its name.
+    private struct Drawer<Content: View>: View {
+        let title: LocalizedStringKey
+        let chosen: Int
+        @ViewBuilder let content: () -> Content
+        @State private var open: Bool?
+
+        var body: some View {
+            DisclosureGroup(
+                isExpanded: Binding(get: { open ?? (chosen > 0) }, set: { open = $0 })
+            ) {
+                content()
+            } label: {
+                HStack {
+                    Text(title).font(.headline)
+                    Spacer()
+                    if chosen > 0 {
+                        Text(verbatim: "\(chosen)")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
     }
 

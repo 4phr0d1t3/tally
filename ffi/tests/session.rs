@@ -80,9 +80,15 @@ fn a_whole_session() {
     assert_eq!(t.balance(), 170_000);
     let days = t.days(Period::Day, today);
     assert_eq!(days.len(), 1);
-    // Starting balance and payroll; the transfer adds nothing.
-    assert_eq!(days[0].total_cents, 170_000);
-    assert_eq!(days[0].total_text, "+$1,700.00");
+    // Only the payroll: the starting balance and the transfer add nothing.
+    assert_eq!(days[0].total_cents, 120_000);
+    assert_eq!(days[0].total_text, "+$1,200.00");
+    let starting = days[0]
+        .movements
+        .iter()
+        .find(|m| m.starting_balance)
+        .unwrap();
+    assert_eq!(starting.category, None);
     let first = &days[0].movements[0];
     assert_eq!(first.kind, MoveKind::Transfer);
     assert_eq!(first.amount_text, "($100.00)");

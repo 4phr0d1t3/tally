@@ -29,7 +29,7 @@ App de finanzas personales. Primero para iOS, desarrollada desde Windows. Todos 
   - `catalog.rs`: carteras (`wallets.tly`, `TALW`) y categorías (`categories.tly`, `TALC`): nombre de hasta 24 bytes, flags (1 archivada; 2 cartera de ahorro, que en los totales va aparte de las de gasto), `Group` (el tipo, fijo en el código para los insights; nunca reordenar), ícono y color (bytes 26 y 27) y orden de la lista (bytes 28–29, `u16`; las carteras se ordenan por él y luego por índice). El ícono es un número que Swift convierte en SF Symbol; el color, una posición en la paleta de Swift (en ambos, solo agregar al final). El color de una categoría sale de su tipo; el de una cartera lo elige el usuario.
   - Tipos (`groups.tly`, `TALG`): un item por `Group`, en orden, con el nombre que puso el usuario (vacío: el de fábrica traducido) y su color. Los tipos en sí no cambian. El índice es el `account` o `category` del movimiento, así que nunca se borran, solo se archivan. La categoría 0 es "Otro" y no se archiva. Las transferencias usan `NO_CATEGORY`.
   - `budget.rs`: el presupuesto, uno solo (`budgets.tly`, `TALB`): cada cambio agrega un plan (categoría, monto, periodo propio, inicio, "solo este periodo" o "desde este periodo", "pasar lo que sobra"); para un día aplica el último plan escrito que lo cubre. Monto 0 quita la categoría.
-  - `record.rs`, bandera 2 del movimiento: fuera de presupuestos (no cuenta en ellos; en Insights, según el ajuste del byte 10 de `settings.tly`).
+  - `record.rs`, bandera 4: saldo inicial de una cartera (solo cuenta en su saldo; al abrir se marcan los viejos por su nombre). Bandera 2: fuera de presupuestos (no cuenta en ellos; en Insights, según el ajuste del byte 10 de `settings.tly`).
   - `names.rs`: nombres de los movimientos (`names.tly`, `TALN`), de hasta 32 bytes. El `note` del movimiento es su índice.
   - `money.rs`: conversión de texto a centavos y de centavos a texto. `CURRENCIES` (símbolo y separadores; solo agregar al final) y `typed_cents`, para los campos de monto que se llenan desde la derecha como caja registradora.
   - `settings.rs`: preferencias (`settings.tly`, `TALS`), un slot: la moneda (byte 0), el inicio de semana (byte 1: lunes, domingo o sábado) la categoría por defecto de gastos e ingresos (bytes 2–5, `u16`) y el color de la app (byte 6: 0 el del sistema, n la paleta n − 1, 255 el propio del usuario en RGB, bytes 7–9). Se reescribe el slot completo para no borrar las demás.
@@ -84,5 +84,6 @@ cargo run -p tally-ffi --example seed -- <carpeta vacía>
    - Fase 4: formularios, carteras, ajustes, SF Symbols y español.
 5. Xcode 27 para el Duo a pantalla completa.
 6. El Atajo de Wallet.
+   - Pendiente: crear tipos de categoría propios (después de los 12 fijos, con nombre y color, archivables).
 7. La importación de estados de cuenta de Santander.
 8. Diseño y publicación.

@@ -123,6 +123,7 @@ struct Flows {
 impl State {
     fn counts(&self, r: &tally_core::Record) -> bool {
         r.kind != Kind::Transfer
+            && !r.is_starting_balance()
             && !(r.is_out_of_budget() && self.settings.insights_skip_out_of_budget())
     }
 

@@ -74,17 +74,19 @@ impl Book {
             .collect();
         let groups = Catalog::groups(dir.join("groups.tly"), &group_defaults)?;
 
+        let mut state = State {
+            ledger: Ledger::open(dir.join("ledger.tly"))?,
+            wallets,
+            categories,
+            groups,
+            names: Names::open(dir.join("names.tly"))?,
+            settings: Settings::open(dir.join("settings.tly"))?,
+            budgets: Budgets::open(dir.join("budgets.tly"))?,
+            starting_balance_name: defaults.starting_balance_name,
+        };
+        state.mark_starting_balances()?;
         Ok(Arc::new(Self {
-            state: Mutex::new(State {
-                ledger: Ledger::open(dir.join("ledger.tly"))?,
-                wallets,
-                categories,
-                groups,
-                names: Names::open(dir.join("names.tly"))?,
-                settings: Settings::open(dir.join("settings.tly"))?,
-                budgets: Budgets::open(dir.join("budgets.tly"))?,
-                starting_balance_name: defaults.starting_balance_name,
-            }),
+            state: Mutex::new(state),
         }))
     }
 
@@ -110,7 +112,12 @@ impl Book {
         let currency = s.settings.currency();
         live.chunk_by(|a, b| a.0 == b.0)
             .map(|same_day| {
-                let total: i64 = same_day.iter().map(|(_, _, r)| r.signed_cents()).sum();
+                // Starting balances are not money in or out.
+                let total: i64 = same_day
+                    .iter()
+                    .filter(|(_, _, r)| !r.is_starting_balance())
+                    .map(|(_, _, r)| r.signed_cents())
+                    .sum();
                 DayGroup {
                     date: to_day(same_day[0].0),
                     total_cents: total,
@@ -335,7 +342,10 @@ impl Book {
             kind: move_kind(r.kind),
             amount_cents: r.amount_cents,
             name: s.names.get(r.note).unwrap_or("").to_owned(),
-            category: (r.kind != Kind::Transfer && r.category != NO_CATEGORY).then_some(r.category),
+            category: (r.kind != Kind::Transfer
+                && r.category != NO_CATEGORY
+                && !r.is_starting_balance())
+            .then_some(r.category),
             from: r.account,
             to: (r.kind == Kind::Transfer && r.to_account != NO_ACCOUNT).then_some(r.to_account),
             date: to_day(local_date(r.timestamp)),
@@ -376,6 +386,9 @@ impl Book {
         // Every other flag stays; out of budgets is the form's.
         record.flags = old.flags;
         record = record.with_out_of_budget(input.out_of_budget);
+        if record.is_starting_balance() {
+            record.category = NO_CATEGORY;
+        }
         s.save_name(&mut record, &input.name)?;
         Ok(s.ledger.update(usize_index(index)?, record)?)
     }
@@ -424,6 +437,7 @@ impl Book {
             let mut record = Record::new(now(), starting_cents.saturating_abs(), kind);
             record.account = index;
             record.category = NO_CATEGORY;
+            let mut record = record.as_starting_balance();
             let starting = s.starting_balance_name.clone();
             s.save_name(&mut record, &starting)?;
             s.ledger.append(record)?;
@@ -513,6 +527,32 @@ impl Book {
 }
 
 impl State {
+    /// Starting balances written before they were marked: named as the
+    /// app names them, not transfers. Marks them, once, and takes their
+    /// category away (editing one used to give it "Other").
+    fn mark_starting_balances(&mut self) -> Result<()> {
+        let name = self.starting_balance_name.as_str();
+        let found: Vec<(usize, Record)> = self
+            .ledger
+            .live()
+            .filter(|(_, r)| {
+                r.kind != Kind::Transfer
+                    && !r.is_starting_balance()
+                    && self
+                        .names
+                        .get(r.note)
+                        .is_some_and(|n| n == name || n == "Starting balance")
+            })
+            .map(|(i, r)| (i, *r))
+            .collect();
+        for (i, r) in found {
+            let mut r = r.as_starting_balance();
+            r.category = NO_CATEGORY;
+            self.ledger.update(i, r)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn week_start(&self) -> chrono::Weekday {
         WeekStart::from_u8(self.settings.week_start()).weekday()
     }
@@ -620,8 +660,10 @@ impl State {
             name: self.names.get(r.note).unwrap_or("").to_owned(),
             category: match r.kind {
                 Kind::Transfer => None,
+                _ if r.is_starting_balance() => None,
                 _ => self.category(r.category),
             },
+            starting_balance: r.is_starting_balance(),
             from: self.wallet(r.account),
             to: (r.kind == Kind::Transfer && r.to_account != NO_ACCOUNT)
                 .then(|| self.wallet(r.to_account)),

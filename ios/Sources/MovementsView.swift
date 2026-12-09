@@ -331,7 +331,9 @@ struct MovementRow: View {
     }
 
     @ViewBuilder private var badge: some View {
-        if movement.kind == .transfer {
+        if movement.startingBalance {
+            Badge(icon: movement.from.icon, color: Look.color(movement.from.color))
+        } else if movement.kind == .transfer {
             Badge(icon: Look.transferIcon, color: Color(.systemGray))
         } else if let c = movement.category {
             Badge(icon: c.icon, color: store.groupColor(c.group))
@@ -370,7 +372,7 @@ private struct ListEdges: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .padding(.leading, 20)
-            .padding(.trailing, nav.rail ? 0 : 20)
+            .padding(.leading, nav.railOnLeft ? 0 : 20)
+            .padding(.trailing, nav.rail && !nav.railOnLeft ? 0 : 20)
     }
 }

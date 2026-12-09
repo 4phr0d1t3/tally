@@ -28,7 +28,7 @@ enum Tab: Hashable, CaseIterable {
 
 /// Pages pushed inside Settings.
 enum Page: Hashable {
-    case categories, appColor
+    case categories, appColor, reminders
 }
 
 /// The forms, shown as sheets.
@@ -40,6 +40,8 @@ enum Sheet: Identifiable, Hashable {
     case filters
     /// A category's amount in the budget, and its movements there.
     case plan(UInt16), budgetMovements(BudgetLine)
+    /// A reminder; `nil` for a new one.
+    case reminder(Reminder?)
 
     var id: Self { self }
 }
@@ -59,8 +61,9 @@ final class Nav {
     var railTop: CGFloat = 0
     var screenHeight: CGFloat = 0
     /// Split View on the Duo's left: no column from the system, so one of
-    /// our own this wide is kept clear on the right (0 otherwise).
+    /// our own this wide is kept clear, mirrored on the left (0 otherwise).
     var reserved: CGFloat = 0
+    var railOnLeft: Bool { reserved > 0 }
 
     /// What **+** opens here, if anything.
     var plus: Sheet? {
@@ -69,7 +72,12 @@ final class Nav {
         case .wallets: .newWallet
         case .budgets: nil
         case .insights: nil
-        case .settings: settingsPath.last == .categories ? .newCategory : nil
+        case .settings:
+            switch settingsPath.last {
+            case .categories: .newCategory
+            case .reminders: .reminder(nil)
+            default: nil
+            }
         }
     }
 
@@ -119,7 +127,7 @@ struct RootView: View {
                             .accessibilityHidden(!shown)
                     }
                 }
-                .safeAreaPadding(.trailing, nav.reserved)
+                .safeAreaPadding(.leading, nav.reserved)
                 .overlay {
                     // Placed in screen coordinates, centered under the
                     // system's time and indicators, which sit a little left
@@ -129,7 +137,7 @@ struct RootView: View {
                         Rail(top: nav.railTop)
                             .frame(width: railWidth, height: screen.size.height)
                             .position(
-                                x: screen.size.width - railWidth / 2 - shift,
+                                x: nav.railOnLeft ? railWidth / 2 : screen.size.width - railWidth / 2 - shift,
                                 y: screen.size.height / 2)
                     }
                     .ignoresSafeArea()
@@ -151,7 +159,7 @@ struct RootView: View {
         }
         .sheet(item: $nav.sheet) { sheet in
             SheetView(sheet: sheet)
-                .safeAreaPadding(.trailing, nav.reserved)
+                .safeAreaPadding(.leading, nav.reserved)
                 .environment(nav)
                 .tint(store.accent)
         }
@@ -187,7 +195,7 @@ struct RootView: View {
         railWidth = systemColumn ? insets.trailing : leftSplit ? CGFloat(learnedRailWidth) : 0
         nav.reserved = leftSplit ? railWidth : 0
         nav.rail = systemColumn || leftSplit
-        nav.railCenterX = window - railWidth / 2 - shift
+        nav.railCenterX = leftSplit ? railWidth / 2 : window - railWidth / 2 - shift
         // As on the right: the whole screen's width tells folded from not.
         nav.railTop = Self.statusBottom(screenWidth: Self.screenWidth ?? window) + 14
         nav.screenHeight = size.height + insets.top + insets.bottom
@@ -251,15 +259,15 @@ struct Rail: View {
             if let sheet = nav.plus {
                 RoundButton(systemImage: "plus", label: "Add") { nav.sheet = sheet }
             }
-            if nav.canGoBack {
-                RoundButton(systemImage: "chevron.left", label: "Back") { nav.back() }
-            }
             if nav.tab == .movements {
                 MovementSearchButton()
                 MovementFilterButton()
             }
             if nav.onCategories {
                 CategorySearchButton()
+            }
+            if nav.canGoBack {
+                RoundButton(systemImage: "chevron.left", label: "Back") { nav.back() }
             }
             if nav.tab == .wallets {
                 ReorderButton()
@@ -568,6 +576,7 @@ struct SheetView: View {
             case .filters: FiltersView()
             case .plan(let category): PlanForm(category: category)
             case .budgetMovements(let line): BudgetMovements(line: line)
+            case .reminder(let reminder): ReminderForm(editing: reminder)
             }
         }
     }

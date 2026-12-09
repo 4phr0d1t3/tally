@@ -75,6 +75,8 @@ pub struct Movement {
     pub date: Day,
     /// Left out of budgets.
     pub out_of_budget: bool,
+    /// What its wallet held when added: counts in that balance only.
+    pub starting_balance: bool,
 }
 
 /// The movements of one day, newest first, with the day's total

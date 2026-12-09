@@ -172,7 +172,7 @@ final class Store {
             }
             guard !kept.isEmpty else { return nil }
             if kept.count == day.movements.count { return day }
-            let total = kept.reduce(Int64(0)) { sum, m in
+            let total = kept.filter { !$0.startingBalance }.reduce(Int64(0)) { sum, m in
                 switch m.kind {
                 case .income: sum + m.amountCents
                 case .expense: sum - m.amountCents

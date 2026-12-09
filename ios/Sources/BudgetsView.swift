@@ -194,7 +194,8 @@ private struct SectionHeader: View {
     }
 }
 
-/// "$300.00 left", "Over by $20.00", or for income "$5,000.00 to come".
+/// "$300.00 left" or "Over by $20.00" (for income, past what was expected:
+/// in green).
 private struct LeftText: View {
     let left: Money
     let income: Bool
@@ -202,10 +203,10 @@ private struct LeftText: View {
     var body: some View {
         let amount = String(left.text.drop { $0 == "-" })
         if left.cents >= 0 {
-            (income ? Text("\(amount) to come") : Text("\(amount) left"))
+            Text("\(amount) left")
                 .monospacedDigit()
         } else {
-            (income ? Text("\(amount) more") : Text("Over by \(amount)"))
+            Text("Over by \(amount)")
                 .monospacedDigit()
                 .foregroundStyle(income ? Color.green : Color.red)
         }
