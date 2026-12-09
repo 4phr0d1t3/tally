@@ -13,23 +13,60 @@ struct BudgetsView: View {
         NavigationStack {
             List {
                 if let view = store.budgetView {
-                    if !view.lines.isEmpty {
+                    if !view.lines.isEmpty || !view.sections.isEmpty {
                         Section { BudgetSummary(view: view) }
                     }
                     if store.budgetEditing {
                         ForEach(store.categoryGroups, id: \.group) { section in
-                            Section(store.groupName(section.group)) {
+                            Section {
+                                if section.group != 10 {
+                                    TypeAmountRow(group: section.group, view: view)
+                                }
                                 TileGrid(categories: section.categories.map(\.index), view: view)
+                            } header: {
+                                Text(store.groupName(section.group))
                             }
                         }
                     } else {
                         ForEach(view.sections, id: \.group) { section in
                             Section {
-                                TileGrid(
-                                    categories: view.lines.filter { $0.group == section.group }.map(\.category),
-                                    view: view)
+                                if let plan = section.plan {
+                                    TypePlanRow(line: plan)
+                                }
+                                let lines = view.lines.filter { $0.group == section.group }
+                                if !lines.isEmpty {
+                                    TileGrid(categories: lines.map(\.category), view: view)
+                                }
                             } header: {
                                 SectionHeader(title: store.groupName(section.group), sum: section.sum, income: false)
+                            }
+                        }
+                        if !view.unplannedCategories.isEmpty {
+                            Section {
+                                ForEach(view.unplannedCategories, id: \.category) { spend in
+                                    if let c = store.category(spend.category) {
+                                        Button {
+                                            withAnimation { store.budgetEditing = true }
+                                            nav.sheet = .plan(.category(index: c.index))
+                                        } label: {
+                                            HStack(spacing: 12) {
+                                                Badge(icon: c.icon, color: store.groupColor(c.group))
+                                                Text(c.name)
+                                                Spacer()
+                                                Text(spend.spent.text).monospacedDigit()
+                                            }
+                                        }
+                                        .tint(.primary)
+                                    }
+                                }
+                            } header: {
+                                HStack {
+                                    Text("Unplanned")
+                                    Spacer()
+                                    Text(view.unplanned.text).monospacedDigit()
+                                }
+                            } footer: {
+                                Text("Spent this month where nothing is planned. Tap one to plan it.")
                             }
                         }
                         let income = view.lines.filter(\.income)
@@ -46,7 +83,8 @@ struct BudgetsView: View {
             .simultaneousGesture(swipe)
             .sensoryFeedback(.selection, trigger: store.budgetAnchor)
             .overlay {
-                if !store.budgetEditing, store.budgetView?.lines.isEmpty ?? true {
+                if !store.budgetEditing, let view = store.budgetView, view.lines.isEmpty,
+                   view.sections.isEmpty, view.unplannedCategories.isEmpty {
                     ContentUnavailableView(
                         "No budget yet",
                         systemImage: "target",
@@ -149,6 +187,13 @@ private struct BudgetSummary: View {
             }
             if view.income.planned.cents > 0 {
                 Row(title: "Received", sum: view.income, income: true)
+                HStack {
+                    Text("Left to plan").font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(view.unassigned.text)
+                        .monospacedDigit()
+                        .foregroundStyle(view.unassigned.cents < 0 ? Color.red : Color.primary)
+                }
             }
         }
         .padding(.vertical, 6)
@@ -228,7 +273,7 @@ private struct TileGrid: View {
                     let line = view.lines.first { $0.category == index }
                     Button {
                         if store.budgetEditing {
-                            nav.sheet = .plan(index)
+                            nav.sheet = .plan(.category(index: index))
                         } else if let line {
                             nav.sheet = .budgetMovements(line)
                         }
@@ -367,13 +412,13 @@ struct BudgetMovements: View {
 
 // MARK: Plan form
 
-/// A category's amount in the budget: how much, for which period, and
-/// whether what is left rolls over. Saving asks whether it is for this
-/// period only or from it on.
+/// A category's, or a whole type's, amount in the budget: how much, for
+/// which period, and whether what is left rolls over. Saving asks whether
+/// it is for this period only or from it on.
 struct PlanForm: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    let category: UInt16
+    let target: PlanTarget
 
     @State private var cents: Int64 = 0
     @State private var period: Period = .month
@@ -394,7 +439,8 @@ struct PlanForm: View {
     ]
 
     var body: some View {
-        let c = store.category(category)
+        let c: CategoryInfo? = if case .category(let index) = target { store.category(index) } else { nil }
+        let group: UInt8? = if case .group(let index) = target { index } else { nil }
         let income = c?.group == 10
         Form {
             Section {
@@ -404,6 +450,19 @@ struct PlanForm: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.name).font(.title3)
                             Text(income ? "Expected income" : "To spend")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if let group {
+                    HStack(spacing: 12) {
+                        Circle()
+                            .fill(store.groupColor(group))
+                            .frame(width: 54, height: 54)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.groupName(group)).font(.title3)
+                            Text("For the whole type")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -448,7 +507,7 @@ struct PlanForm: View {
         .onAppear {
             guard !loaded else { return }
             loaded = true
-            if let p = store.book.plan(category: category, anchor: store.budgetAnchor) {
+            if let p = store.book.plan(target: target, anchor: store.budgetAnchor) {
                 cents = p.amountCents
                 period = p.period
                 rollover = p.rollover
@@ -462,9 +521,59 @@ struct PlanForm: View {
     private func save(onlyThisPeriod: Bool) {
         error = store.run {
             try $0.setPlan(
-                category: category, period: period, amountCents: cents, rollover: rollover,
+                target: target, period: period, amountCents: cents, rollover: rollover,
                 anchor: store.budgetAnchor, onlyThisPeriod: onlyThisPeriod)
         }
         if error == nil { dismiss() }
+    }
+}
+
+// MARK: Whole types
+
+/// In edit mode, a type's own amount: set it, or see the one it has.
+private struct TypeAmountRow: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+    let group: UInt8
+    let view: BudgetView
+
+    var body: some View {
+        let plan = view.sections.first { $0.group == group }?.plan
+        Button {
+            nav.sheet = .plan(.group(index: group))
+        } label: {
+            HStack {
+                Text("Whole type")
+                Spacer()
+                Text(plan?.planned.text ?? String(localized: "Not planned"))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .tint(.primary)
+    }
+}
+
+/// A type planned as a whole: everything spent in it, against its amount.
+private struct TypePlanRow: View {
+    @Environment(Store.self) private var store
+    let line: BudgetLine
+
+    var body: some View {
+        let color = budgetColor(
+            used: line.used.cents, planned: line.planned.cents, income: false, base: store.groupColor(line.group))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Whole type").font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                Text(line.used.text).monospacedDigit().foregroundStyle(color)
+                Text(verbatim: "/ \(line.planned.text)").foregroundStyle(.secondary).monospacedDigit()
+            }
+            Bar(fraction: share(line.used.cents, of: line.planned.cents), color: color)
+        }
+        .padding(.vertical, 4)
     }
 }

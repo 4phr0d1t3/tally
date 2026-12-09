@@ -92,6 +92,59 @@ enum Look {
         "mug.fill",                     // 84
         "shower.fill",                  // 85
         "eyeglasses",                   // 86
+        "basket.fill",                 // 87
+        "tag.fill",                    // 88
+        "giftcard.fill",               // 89
+        "building.2.fill",             // 90
+        "tent.fill",                   // 91
+        "beach.umbrella.fill",         // 92
+        "sun.max.fill",                // 93
+        "umbrella.fill",               // 94
+        "car.side.fill",               // 95
+        "bus.doubledecker.fill",       // 96
+        "sailboat.fill",               // 97
+        "scooter",                     // 98
+        "figure.walk",                 // 99
+        "figure.yoga",                 // 100
+        "figure.pool.swim",            // 101
+        "tennisball.fill",             // 102
+        "basketball.fill",             // 103
+        "football.fill",               // 104
+        "bandage.fill",                // 105
+        "syringe.fill",                // 106
+        "brain.head.profile",          // 107
+        "teddybear.fill",              // 108
+        "stroller.fill",               // 109
+        "balloon.fill",                // 110
+        "party.popper.fill",           // 111
+        "music.mic",                   // 112
+        "guitars.fill",                // 113
+        "paintpalette.fill",           // 114
+        "book.closed.fill",            // 115
+        "newspaper.fill",              // 116
+        "desktopcomputer",             // 117
+        "applewatch",                  // 118
+        "wrench.adjustable.fill",      // 119
+        "refrigerator.fill",           // 120
+        "trash.fill",                  // 121
+        "tree.fill",                   // 122
+        "ev.charger.fill",             // 123
+        "cup.and.heat.waves.fill",     // 124
+        "comb.fill",                   // 125
+        "shoe.fill",                   // 126
+        "hanger",                      // 127
+        "backpack.fill",               // 128
+        "pencil.and.ruler.fill",       // 129
+        "chart.bar.fill",              // 130
+        "arrow.triangle.2.circlepath", // 131
+        "globe.americas.fill",         // 132
+        "map.fill",                    // 133
+        "antenna.radiowaves.left.and.right", // 134
+        "play.rectangle.fill",         // 135
+        "cross.fill",                  // 136
+        "dog.fill",                    // 137
+        "cat.fill",                    // 138
+        "bird.fill",                   // 139
     ]
     static let transferIcon: UInt8 = 35
 

@@ -2,6 +2,16 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "%@ a month": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ al mes"
+          }
+        }
+      }
+    },
     "%@ left": {
       "localizations": {
         "es": {
@@ -22,12 +32,32 @@
         }
       }
     },
+    "A category belongs to a type.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una categoría pertenece a un tipo."
+          }
+        }
+      }
+    },
     "A notice to log the day's expenses, update investments...": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Un aviso para registrar los gastos del día, actualizar inversiones..."
+          }
+        }
+      }
+    },
+    "A type groups categories, with its own color.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un tipo agrupa categorías, con su propio color."
           }
         }
       }
@@ -118,6 +148,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archivar cartera"
+          }
+        }
+      }
+    },
+    "Arrange cards": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acomodar tarjetas"
           }
         }
       }
@@ -238,6 +278,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Categoría"
+          }
+        }
+      }
+    },
+    "Charges that came back in at least three of the last twelve months, for about the same.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargos que se repitieron en al menos tres de los últimos doce meses, por un monto parecido."
           }
         }
       }
@@ -502,6 +552,16 @@
         }
       }
     },
+    "Drag to reorder; the eye hides or shows a card.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastra para reordenar; el ojo oculta o muestra una tarjeta."
+          }
+        }
+      }
+    },
     "Earlier periods keep their amounts.": {
       "localizations": {
         "es": {
@@ -702,6 +762,16 @@
         }
       }
     },
+    "For the whole type": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para todo el tipo"
+          }
+        }
+      }
+    },
     "From": {
       "localizations": {
         "es": {
@@ -768,6 +838,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salud"
+          }
+        }
+      }
+    },
+    "Hide": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar"
           }
         }
       }
@@ -952,6 +1032,16 @@
         }
       }
     },
+    "Left to plan": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por asignar"
+          }
+        }
+      }
+    },
     "Log today's expenses": {
       "localizations": {
         "es": {
@@ -1032,6 +1122,16 @@
         }
       }
     },
+    "Net worth": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Patrimonio"
+          }
+        }
+      }
+    },
     "New": {
       "localizations": {
         "es": {
@@ -1082,6 +1182,16 @@
         }
       }
     },
+    "New type": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo tipo"
+          }
+        }
+      }
+    },
     "New wallet": {
       "localizations": {
         "es": {
@@ -1112,6 +1222,16 @@
         }
       }
     },
+    "No income in these months.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin ingresos en estos meses."
+          }
+        }
+      }
+    },
     "No movements": {
       "localizations": {
         "es": {
@@ -1128,6 +1248,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sin recordatorios"
+          }
+        }
+      }
+    },
+    "None found yet.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguna encontrada aún."
           }
         }
       }
@@ -1392,6 +1522,16 @@
         }
       }
     },
+    "Savings rate": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasa de ahorro"
+          }
+        }
+      }
+    },
     "Search": {
       "localizations": {
         "es": {
@@ -1442,12 +1582,32 @@
         }
       }
     },
+    "Show": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar"
+          }
+        }
+      }
+    },
     "Spending": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Para gastar"
+          }
+        }
+      }
+    },
+    "Spending by day": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gasto por día"
           }
         }
       }
@@ -1472,6 +1632,26 @@
         }
       }
     },
+    "Spent and income": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gastado e ingresos"
+          }
+        }
+      }
+    },
+    "Spent this month where nothing is planned. Tap one to plan it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gastado este mes donde no hay nada planeado. Toca uno para planearlo."
+          }
+        }
+      }
+    },
     "Starting balance": {
       "localizations": {
         "es": {
@@ -1488,6 +1668,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Streaming"
+          }
+        }
+      }
+    },
+    "Subscriptions": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suscripciones"
           }
         }
       }
@@ -1572,6 +1762,16 @@
         }
       }
     },
+    "Total a year": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total al año"
+          }
+        }
+      }
+    },
     "Total balance": {
       "localizations": {
         "es": {
@@ -1652,6 +1852,16 @@
         }
       }
     },
+    "Unplanned": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin planear"
+          }
+        }
+      }
+    },
     "Update the value of your investments": {
       "localizations": {
         "es": {
@@ -1722,12 +1932,32 @@
         }
       }
     },
+    "Where it goes": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A dónde se va"
+          }
+        }
+      }
+    },
     "Which periods?": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "¿Qué periodos?"
+          }
+        }
+      }
+    },
+    "Whole type": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo el tipo"
           }
         }
       }
@@ -1768,6 +1998,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu propio color"
+          }
+        }
+      }
+    },
+    "a year": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "al año"
           }
         }
       }

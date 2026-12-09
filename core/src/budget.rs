@@ -8,10 +8,10 @@
 //!
 //! | bytes  | field    | type                                                  |
 //! |--------|----------|-------------------------------------------------------|
-//! | 0      | flags    | u8: 1 this period only, 2 what is left rolls over     |
+//! | 0      | flags    | u8: 1 this period only, 2 what is left rolls over, 4 for a whole category type |
 //! | 1      | period   | u8: 0 day, 1 week, 2 month, 3 year, 4 last N days     |
 //! | 2..4   | days     | u16, for "last N days"                                |
-//! | 4..6   | category | u16                                                   |
+//! | 4..6   | category | u16, or the type's position with flag 4               |
 //! | 6..10  | start    | i32, first day of its period, in days since 1970-01-01 |
 //! | 10..18 | amount   | i64 cents; 0 takes the category out of the budget     |
 //! | 18..32 | reserved | zero                                                  |
@@ -27,6 +27,7 @@ const VERSION: u16 = 1;
 
 const FLAG_ONLY: u8 = 1;
 const FLAG_ROLLOVER: u8 = 2;
+const FLAG_TYPE: u8 = 4;
 
 /// An amount planned for a category.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,9 +54,17 @@ impl Plan {
         self.flags & FLAG_ROLLOVER != 0
     }
 
+    /// For a whole category type: `category` is the type's position.
     #[must_use]
-    pub fn with_flags(mut self, only_once: bool, rollover: bool) -> Self {
-        self.flags = (u8::from(only_once) * FLAG_ONLY) | (u8::from(rollover) * FLAG_ROLLOVER);
+    pub fn for_type(&self) -> bool {
+        self.flags & FLAG_TYPE != 0
+    }
+
+    #[must_use]
+    pub fn with_flags(mut self, only_once: bool, rollover: bool, for_type: bool) -> Self {
+        self.flags = (u8::from(only_once) * FLAG_ONLY)
+            | (u8::from(rollover) * FLAG_ROLLOVER)
+            | (u8::from(for_type) * FLAG_TYPE);
         self
     }
 
@@ -143,7 +152,7 @@ mod tests {
             amount_cents: 900_000,
             ..rent
         }
-        .with_flags(true, true);
+        .with_flags(true, true, false);
         let mut b = Budgets::open(&path).unwrap();
         b.add(rent).unwrap();
         b.add(once).unwrap();

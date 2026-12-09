@@ -1,6 +1,7 @@
-//! The budget: one, the user's own. Each category can have an amount with
-//! its own period (a month, a year...): to spend, or for income, expected.
-//! An amount is set for one period only or from that period on.
+//! The budget: one, the user's own. A category, or a whole category type,
+//! can have an amount with its own period (a month, a year...): to spend,
+//! or for income, expected. An amount is set for one period only or from
+//! that period on.
 
 use std::collections::HashMap;
 
@@ -10,13 +11,21 @@ use tally_core::{Group, Kind, Plan};
 use crate::book::{Book, State};
 use crate::dates::{from_day, local_date, to_day, today};
 use crate::error::{BookError, Result};
-use crate::model::{BudgetLine, BudgetSection, BudgetSum, BudgetView, Day, Money, PlanInfo};
+use crate::model::{
+    BudgetLine, BudgetSection, BudgetSum, BudgetView, CategorySpend, Day, Money, PlanInfo,
+    PlanTarget,
+};
 use crate::period::{self, DAYS_MAX, Period};
+
+const INCOME: u8 = Group::Income as u8;
+const SAVINGS: u8 = Group::Savings as u8;
 
 #[allow(clippy::needless_pass_by_value)] // UniFFI hands every argument over owned.
 #[uniffi::export]
 impl Book {
-    /// The budget around `anchor`: each planned category in its period.
+    /// The budget around `anchor`: each planned category and type in its
+    /// period.
+    #[allow(clippy::too_many_lines)] // One view, built in one place.
     pub fn budget(&self, anchor: Day) -> BudgetView {
         let s = self.lock();
         let anchor = from_day(anchor).unwrap_or_else(today);
@@ -26,25 +35,25 @@ impl Book {
             text: currency.format(cents),
         };
         let mut flows: HashMap<(NaiveDate, NaiveDate), Flows> = HashMap::new();
-        let mut lines = Vec::new();
-        for (index, item) in s.categories.active() {
-            let Some((plan, first, last)) = s.plan_at(index, anchor) else {
-                continue;
-            };
-            let income = item.group == Group::Income;
+        let mut line = |target: PlanTarget, group: u8| -> Option<BudgetLine> {
+            let (plan, first, last) = s.plan_at(target, anchor)?;
+            let income = group == INCOME;
             let used = flows
                 .entry((first, last))
                 .or_insert_with(|| s.budget_flows(first, last))
-                .of(index, income);
+                .of(target, income);
             let carried = if plan.rolls_over() && !income {
-                s.carried(index, plan, anchor, &mut flows)
+                s.carried(target, plan, anchor)
             } else {
                 0
             };
             let planned = plan.amount_cents + carried;
-            lines.push(BudgetLine {
-                category: index,
-                group: item.group as u8,
+            Some(BudgetLine {
+                category: match target {
+                    PlanTarget::Category { index } => index,
+                    PlanTarget::Group { .. } => u16::MAX,
+                },
+                group,
                 income,
                 period: to_period(plan.period, plan.days),
                 first: to_day(first),
@@ -54,62 +63,108 @@ impl Book {
                 used: money(used),
                 left: money(planned - used),
                 rollover: plan.rolls_over(),
-            });
-        }
-
-        let sum = |of: &mut dyn Iterator<Item = &BudgetLine>| {
-            let (planned, used) =
-                of.fold((0, 0), |(p, u), l| (p + l.planned.cents, u + l.used.cents));
-            BudgetSum {
-                planned: money(planned),
-                used: money(used),
-                left: money(planned - used),
-            }
+            })
         };
-        let sections = (0..=u8::MAX)
-            .zip(Group::ALL)
-            .filter(|(_, g)| *g != Group::Income)
-            .filter_map(|(group, _)| {
-                let mut of = lines.iter().filter(|l| l.group == group);
-                lines
-                    .iter()
-                    .any(|l| l.group == group)
-                    .then(|| BudgetSection {
-                        group,
-                        sum: sum(&mut of),
-                    })
+
+        let lines: Vec<BudgetLine> = s
+            .categories
+            .active()
+            .filter_map(|(index, item)| line(PlanTarget::Category { index }, item.group))
+            .collect();
+        let group_count = u8::try_from(s.groups.all().len()).unwrap_or(u8::MAX);
+        let group_plans: Vec<BudgetLine> = (0..group_count)
+            .filter(|&g| g != INCOME)
+            .filter_map(|g| line(PlanTarget::Group { index: g }, g))
+            .collect();
+
+        let sum = |planned: i64, used: i64| BudgetSum {
+            planned: money(planned),
+            used: money(used),
+            left: money(planned - used),
+        };
+        let add = |of: &mut dyn Iterator<Item = &BudgetLine>| {
+            of.fold((0, 0), |(p, u), l| (p + l.planned.cents, u + l.used.cents))
+        };
+        let sections: Vec<BudgetSection> = (0..group_count)
+            .filter(|&g| g != INCOME)
+            .filter_map(|group| {
+                let plan = group_plans.iter().find(|l| l.group == group).cloned();
+                let (planned, used) = match &plan {
+                    Some(p) => (p.planned.cents, p.used.cents),
+                    None => add(&mut lines.iter().filter(|l| l.group == group)),
+                };
+                (plan.is_some() || lines.iter().any(|l| l.group == group)).then(|| BudgetSection {
+                    group,
+                    sum: sum(planned, used),
+                    plan,
+                })
             })
             .collect();
+
+        let (spent_planned, spent_used) = sections.iter().fold((0, 0), |(p, u), s| {
+            (p + s.sum.planned.cents, u + s.sum.used.cents)
+        });
+        let (income_planned, income_used) = add(&mut lines.iter().filter(|l| l.income));
+
+        // What was spent this month where nothing is planned.
+        let month = period::range(Period::Month, anchor, s.week_start());
+        let mut unplanned_categories = Vec::new();
+        if let Some((first, last)) = month {
+            let month_flows = s.budget_flows(first, last);
+            for (index, item) in s.categories.active() {
+                let spent = month_flows
+                    .expense
+                    .get(usize::from(index))
+                    .copied()
+                    .unwrap_or(0);
+                let planned = lines.iter().any(|l| l.category == index)
+                    || sections
+                        .iter()
+                        .any(|sec| sec.group == item.group && sec.plan.is_some());
+                if spent > 0 && !planned && item.group != INCOME {
+                    unplanned_categories.push(CategorySpend {
+                        category: index,
+                        spent: money(spent),
+                    });
+                }
+            }
+        }
+        unplanned_categories.sort_by_key(|c| std::cmp::Reverse(c.spent.cents));
+        let unplanned = unplanned_categories.iter().map(|c| c.spent.cents).sum();
+
         BudgetView {
-            expenses: sum(&mut lines.iter().filter(|l| !l.income)),
-            income: sum(&mut lines.iter().filter(|l| l.income)),
+            expenses: sum(spent_planned, spent_used),
+            income: sum(income_planned, income_used),
+            unassigned: money(income_planned - spent_planned),
+            unplanned: money(unplanned),
+            unplanned_categories,
             sections,
             lines,
         }
     }
 
-    /// The amount that applies to `category` around `anchor`, if any.
-    pub fn plan(&self, category: u16, anchor: Day) -> Option<PlanInfo> {
+    /// The amount that applies to `target` around `anchor`, if any.
+    pub fn plan(&self, target: PlanTarget, anchor: Day) -> Option<PlanInfo> {
         let s = self.lock();
         let anchor = from_day(anchor).unwrap_or_else(today);
-        s.plan_at(category, anchor).map(|(p, _, _)| PlanInfo {
-            category,
+        s.plan_at(target, anchor).map(|(p, _, _)| PlanInfo {
+            target,
             period: to_period(p.period, p.days),
             amount_cents: p.amount_cents,
             rollover: p.rolls_over(),
         })
     }
 
-    /// Plans `amount_cents` for `category` in `period`, from the period
-    /// around `anchor`: for that period only, or from it on. Zero takes the
-    /// category out of the budget.
+    /// Plans `amount_cents` for `target` in `period`, from the period around
+    /// `anchor`: for that period only, or from it on. Zero takes it out of
+    /// the budget.
     ///
     /// # Errors
-    /// `InvalidAmount` below zero, `NotFound` for an unknown category, or
-    /// I/O failures.
+    /// `InvalidAmount` below zero, `NotFound` for an unknown category or
+    /// type, or I/O failures.
     pub fn set_plan(
         &self,
-        category: u16,
+        target: PlanTarget,
         period: Period,
         amount_cents: i64,
         rollover: bool,
@@ -120,35 +175,51 @@ impl Book {
         if amount_cents < 0 {
             return Err(BookError::InvalidAmount);
         }
-        s.categories.get(category).ok_or(BookError::NotFound)?;
+        let (index, for_type) = match target {
+            PlanTarget::Category { index } => {
+                s.categories.get(index).ok_or(BookError::NotFound)?;
+                (index, false)
+            }
+            PlanTarget::Group { index } => {
+                s.groups.get(index.into()).ok_or(BookError::NotFound)?;
+                (u16::from(index), true)
+            }
+        };
         let anchor = from_day(anchor).unwrap_or_else(today);
         let (kind, days) = from_period(period);
         let (first, _) = period::range(to_period(kind, days), anchor, s.week_start())
             .ok_or(BookError::NotFound)?;
         let plan = Plan {
-            category,
+            category: index,
             period: kind,
             days,
             start: day_number(first),
             amount_cents,
             flags: 0,
         }
-        .with_flags(only_this_period, rollover);
+        .with_flags(only_this_period, rollover, for_type);
         Ok(s.budgets.add(plan)?)
     }
 }
 
-/// Income and expenses of a span of days, by category, leaving out what is
-/// out of the budget.
+/// Income and expenses of a span of days, by category and by type,
+/// leaving out what is out of the budget and starting balances.
 struct Flows {
     income: Vec<i64>,
     expense: Vec<i64>,
+    expense_by_group: Vec<i64>,
 }
 
 impl Flows {
-    fn of(&self, category: u16, income: bool) -> i64 {
-        let list = if income { &self.income } else { &self.expense };
-        list.get(usize::from(category)).copied().unwrap_or(0)
+    fn of(&self, target: PlanTarget, income: bool) -> i64 {
+        let (list, i) = match target {
+            PlanTarget::Category { index } => (
+                if income { &self.income } else { &self.expense },
+                usize::from(index),
+            ),
+            PlanTarget::Group { index } => (&self.expense_by_group, usize::from(index)),
+        };
+        list.get(i).copied().unwrap_or(0)
     }
 }
 
@@ -158,18 +229,31 @@ impl State {
         let mut f = Flows {
             income: vec![0; n],
             expense: vec![0; n],
+            expense_by_group: vec![0; self.groups.all().len()],
         };
         // Money put into a savings wallet from a spending one is saving:
         // it counts in the first category of the Savings type.
         let savings = self
             .categories
             .active()
-            .find(|(_, c)| c.group == Group::Savings)
+            .find(|(_, c)| c.group == SAVINGS)
             .map(|(i, _)| i);
         let is_savings = |w: u16| {
             self.wallets
                 .get(w)
                 .is_some_and(tally_core::Item::is_savings)
+        };
+        let spend = |f: &mut Flows, category: u16, cents: i64| {
+            if let Some(e) = f.expense.get_mut(usize::from(category)) {
+                *e += cents;
+            }
+            if let Some(g) = self
+                .categories
+                .get(category)
+                .and_then(|c| f.expense_by_group.get_mut(usize::from(c.group)))
+            {
+                *g += cents;
+            }
         };
         for (_, r) in self.ledger.live() {
             if r.is_out_of_budget() || r.is_starting_balance() {
@@ -179,39 +263,41 @@ impl State {
             if day < first || day > last {
                 continue;
             }
-            if r.kind == Kind::Transfer {
-                if let Some(c) = savings
-                    && is_savings(r.to_account)
-                    && !is_savings(r.account)
-                    && let Some(e) = f.expense.get_mut(usize::from(c))
-                {
-                    *e += r.amount_cents;
+            match r.kind {
+                Kind::Transfer => {
+                    if let Some(c) = savings
+                        && is_savings(r.to_account)
+                        && !is_savings(r.account)
+                    {
+                        spend(&mut f, c, r.amount_cents);
+                    }
                 }
-                continue;
-            }
-            let bucket = if r.kind == Kind::Income {
-                &mut f.income
-            } else {
-                &mut f.expense
-            };
-            if let Some(c) = bucket.get_mut(usize::from(r.category)) {
-                *c += r.amount_cents;
+                Kind::Income => {
+                    if let Some(c) = f.income.get_mut(usize::from(r.category)) {
+                        *c += r.amount_cents;
+                    }
+                }
+                Kind::Expense => spend(&mut f, r.category, r.amount_cents),
             }
         }
         f
     }
 
-    /// The plan for `category` that covers `day`, with its period's first
-    /// and last day: the last one written whose period is `day`'s (if for
-    /// that period only) or started by then. `None` without one, or when it
-    /// is zero.
-    fn plan_at(&self, category: u16, day: NaiveDate) -> Option<(Plan, NaiveDate, NaiveDate)> {
+    /// The plan for `target` that covers `day`, with its period's first and
+    /// last day: the last one written whose period is `day`'s (if for that
+    /// period only) or started by then. `None` without one, or when it is
+    /// zero.
+    fn plan_at(&self, target: PlanTarget, day: NaiveDate) -> Option<(Plan, NaiveDate, NaiveDate)> {
+        let (index, for_type) = match target {
+            PlanTarget::Category { index } => (index, false),
+            PlanTarget::Group { index } => (u16::from(index), true),
+        };
         let week = self.week_start();
         self.budgets
             .plans()
             .iter()
             .rev()
-            .filter(|p| p.category == category)
+            .filter(|p| p.category == index && p.for_type() == for_type)
             .find_map(|p| {
                 let (first, last) = period::range(to_period(p.period, p.days), day, week)?;
                 let start = day_number(first);
@@ -225,25 +311,15 @@ impl State {
             .filter(|(p, _, _)| p.amount_cents > 0)
     }
 
-    /// What was left of `category` in the period before `day`'s.
-    fn carried(
-        &self,
-        category: u16,
-        plan: Plan,
-        day: NaiveDate,
-        flows: &mut HashMap<(NaiveDate, NaiveDate), Flows>,
-    ) -> i64 {
+    /// What was left of `target` in the period before `day`'s.
+    fn carried(&self, target: PlanTarget, plan: Plan, day: NaiveDate) -> i64 {
         let Some(before) = period::shift(to_period(plan.period, plan.days), day, -1) else {
             return 0;
         };
-        let Some((p, first, last)) = self.plan_at(category, before) else {
+        let Some((p, first, last)) = self.plan_at(target, before) else {
             return 0;
         };
-        let used = flows
-            .entry((first, last))
-            .or_insert_with(|| self.budget_flows(first, last))
-            .of(category, false);
-        (p.amount_cents - used).max(0)
+        (p.amount_cents - self.budget_flows(first, last).of(target, false)).max(0)
     }
 }
 

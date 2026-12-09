@@ -251,6 +251,9 @@ struct CategoryForm: View {
     @State private var name = ""
     @State private var group: UInt8 = 0
     @State private var icon: UInt8 = 0
+    /// A new type rather than a new category (only when adding).
+    @State private var newType = false
+    @State private var typeColor: UInt8 = 6
     @State private var loaded = false
     @State private var error: String?
     @State private var confirmArchive = false
@@ -258,6 +261,31 @@ struct CategoryForm: View {
 
     var body: some View {
         Form {
+            if editing == nil {
+                Section {
+                    IconSwitch(selection: $newType, options: [
+                        .init(value: false, icon: "tag.fill", color: store.accent, label: "New category"),
+                        .init(value: true, icon: "square.stack.3d.up.fill", color: store.accent, label: "New type"),
+                    ])
+                } footer: {
+                    Text(newType ? "A type groups categories, with its own color." : "A category belongs to a type.")
+                }
+            }
+            if newType {
+                Section {
+                    HStack(spacing: 12) {
+                        Circle()
+                            .fill(Look.color(typeColor))
+                            .frame(width: 54, height: 54)
+                        TextField("Name", text: $name)
+                            .limit($name, bytes: Limits.itemName)
+                            .font(.title3)
+                            .focused($focus, equals: .name)
+                            .submitLabel(.done)
+                    }
+                }
+                Section("Color") { ColorGrid(selection: $typeColor) }
+            } else {
             Section {
                 HStack(spacing: 12) {
                     Badge(icon: icon, color: store.groupColor(group), size: 54)
@@ -284,8 +312,9 @@ struct CategoryForm: View {
                     Text("Its movements stay; it only leaves the lists.")
                 }
             }
+            }
         }
-        .navigationTitle(editing == nil ? "New category" : "Category")
+        .navigationTitle(editing == nil ? (newType ? "New type" : "New category") : "Category")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .formControls(
@@ -308,6 +337,11 @@ struct CategoryForm: View {
     }
 
     private func save() {
+        if newType {
+            error = store.run { _ = try $0.addGroup(name: name, color: typeColor) }
+            if error == nil { dismiss() }
+            return
+        }
         var created: UInt16?
         error = store.run { book in
             if let c = editing {
@@ -878,6 +912,14 @@ struct FiltersView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var filter = MovementFilter()
     @State private var loaded = false
+    /// Narrows the types, categories and wallets listed.
+    @State private var search = ""
+    @FocusState private var searchFocused: Bool
+
+    private func shows(_ name: String) -> Bool {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty || name.localizedStandardContains(q)
+    }
 
     private static let kinds: [(MoveKind, String, Color, LocalizedStringKey)] = [
         (.income, "arrow.up", .green, "Income"),
@@ -886,7 +928,14 @@ struct FiltersView: View {
     ]
 
     var body: some View {
+        let searching = !search.trimmingCharacters(in: .whitespaces).isEmpty
         Form {
+            Section {
+                SearchCapsule(prompt: "Search", text: $search, focus: $searchFocused)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+            }
+            if !searching {
             Section {
                 Drawer(title: "Kind", chosen: filter.kinds.count) {
                     ForEach(Self.kinds.indices, id: \.self) { i in
@@ -902,9 +951,10 @@ struct FiltersView: View {
                     }
                 }
             }
+            }
             Section {
-                Drawer(title: "Types", chosen: filter.groups.count) {
-                    ForEach(store.categoryGroups, id: \.group) { section in
+                Drawer(title: "Types", chosen: filter.groups.count, open: searching) {
+                    ForEach(store.categoryGroups.filter { shows(store.groupName($0.group)) }, id: \.group) { section in
                         row(on: filter.groups.contains(section.group)) {
                             filter.groups.formSymmetricDifference([section.group])
                         } label: {
@@ -918,8 +968,8 @@ struct FiltersView: View {
                 }
             }
             Section {
-                Drawer(title: "Categories", chosen: filter.categories.count) {
-                    ForEach(store.categories, id: \.index) { c in
+                Drawer(title: "Categories", chosen: filter.categories.count, open: searching) {
+                    ForEach(store.categories.filter { shows($0.name) }, id: \.index) { c in
                         row(on: filter.categories.contains(c.index)) {
                             filter.categories.formSymmetricDifference([c.index])
                         } label: {
@@ -930,8 +980,8 @@ struct FiltersView: View {
                 }
             }
             Section {
-                Drawer(title: "Wallets", chosen: filter.wallets.count) {
-                    ForEach(store.wallets, id: \.index) { w in
+                Drawer(title: "Wallets", chosen: filter.wallets.count, open: searching) {
+                    ForEach(store.wallets.filter { shows($0.name) }, id: \.index) { w in
                         row(on: filter.wallets.contains(w.index)) {
                             filter.wallets.formSymmetricDifference([w.index])
                         } label: {
@@ -949,6 +999,7 @@ struct FiltersView: View {
         }
         .navigationTitle("Filters")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
         .formControls(
             cancel: { dismiss() },
             save: {
@@ -973,12 +1024,14 @@ struct FiltersView: View {
     private struct Drawer<Content: View>: View {
         let title: LocalizedStringKey
         let chosen: Int
+        /// Open regardless, while searching.
+        var open = false
         @ViewBuilder let content: () -> Content
-        @State private var open: Bool?
+        @State private var opened: Bool?
 
         var body: some View {
             DisclosureGroup(
-                isExpanded: Binding(get: { open ?? (chosen > 0) }, set: { open = $0 })
+                isExpanded: Binding(get: { open || (opened ?? (chosen > 0)) }, set: { opened = $0 })
             ) {
                 content()
             } label: {

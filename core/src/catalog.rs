@@ -87,7 +87,9 @@ impl Group {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
     name: String,
-    pub group: Group,
+    /// The category's type: a position in the groups file. The first
+    /// [`Group::ALL`] are the app's own; later ones, the user's.
+    pub group: u8,
     pub flags: u8,
     /// Index into the UI's icon set.
     pub icon: u8,
@@ -103,7 +105,7 @@ impl Item {
     pub fn new(name: &str) -> Self {
         Self {
             name: store::cut(name, NAME_MAX).to_owned(),
-            group: Group::Other,
+            group: Group::Other as u8,
             flags: 0,
             icon: 0,
             color: 0,
@@ -120,6 +122,13 @@ impl Item {
 
     #[must_use]
     pub fn with_group(mut self, group: Group) -> Self {
+        self.group = group as u8;
+        self
+    }
+
+    /// A type by its position, the user's own included.
+    #[must_use]
+    pub fn with_group_index(mut self, group: u8) -> Self {
         self.group = group;
         self
     }
@@ -162,7 +171,7 @@ impl Item {
         let mut b = [0u8; RECORD_SIZE];
         b[..self.name.len()].copy_from_slice(self.name.as_bytes());
         b[NAME_MAX] = self.flags;
-        b[NAME_MAX + 1] = self.group as u8;
+        b[NAME_MAX + 1] = self.group;
         b[NAME_MAX + 2] = self.icon;
         b[NAME_MAX + 3] = self.color;
         b[NAME_MAX + 4..NAME_MAX + 6].copy_from_slice(&self.order.to_le_bytes());
@@ -175,7 +184,7 @@ impl Item {
         Ok(Self {
             name: store::read_text(&b[..NAME_MAX])?.to_owned(),
             flags: b[NAME_MAX],
-            group: Group::from_u8(b[NAME_MAX + 1]),
+            group: b[NAME_MAX + 1],
             icon: b[NAME_MAX + 2],
             color: b[NAME_MAX + 3],
             order: u16::from_le_bytes([b[NAME_MAX + 4], b[NAME_MAX + 5]]),
@@ -209,8 +218,8 @@ impl Catalog {
     /// [`Group::ALL`] order: an empty name means the default one), creating
     /// it with `defaults` if it does not exist.
     ///
-    /// The groups themselves stay fixed, so reports stay comparable; only
-    /// their names and colors change.
+    /// The app's groups stay fixed, so reports stay comparable; only their
+    /// names and colors change. The user's own types go after them.
     ///
     /// # Errors
     /// I/O failures, or a file that is not a groups file of this version.
@@ -374,10 +383,10 @@ mod tests {
     }
 
     #[test]
-    fn unknown_group_reads_as_other() {
+    fn a_users_own_group_keeps_its_number() {
         let mut b = Item::new("x").to_bytes();
         b[NAME_MAX + 1] = 200;
-        assert_eq!(Item::from_bytes(&b).unwrap().group, Group::Other);
+        assert_eq!(Item::from_bytes(&b).unwrap().group, 200);
     }
 
     #[test]

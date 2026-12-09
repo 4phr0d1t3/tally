@@ -201,11 +201,22 @@ pub(crate) fn move_kind(kind: Kind) -> MoveKind {
     }
 }
 
-/// A category's planned amount and its period, as the budget's edit mode
-/// shows it.
+/// What an amount in the budget is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum PlanTarget {
+    Category {
+        index: u16,
+    },
+    /// A whole category type, by its position.
+    Group {
+        index: u8,
+    },
+}
+
+/// An amount in the budget and its period, as edit mode shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct PlanInfo {
-    pub category: u16,
+    pub target: PlanTarget,
     pub period: Period,
     pub amount_cents: i64,
     /// What is left of a period adds to the next one.
@@ -241,21 +252,39 @@ pub struct BudgetSum {
     pub left: Money,
 }
 
-/// A category type's lines added up.
+/// A category type in the budget: its own amount if it has one (then
+/// `used` is every expense of the type in that period), or else its
+/// categories' added up.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct BudgetSection {
     pub group: u8,
     pub sum: BudgetSum,
+    /// The type's own amount, when it has one.
+    pub plan: Option<BudgetLine>,
 }
 
-/// The budget around a day: every category with a plan, each in its own
-/// period, by type. Movements marked out of the budget never count.
+/// What was spent in a category.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CategorySpend {
+    pub category: u16,
+    pub spent: Money,
+}
+
+/// The budget around a day: every planned category or type, each in its
+/// own period. Movements marked out of the budget and starting balances
+/// never count.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct BudgetView {
     pub expenses: BudgetSum,
     pub income: BudgetSum,
-    /// Types with planned expenses, in the order of `Group::ALL`.
+    /// Expected income less planned expenses: what is left to plan.
+    pub unassigned: Money,
+    /// Spent in the day's month where nothing was planned, and where.
+    pub unplanned: Money,
+    pub unplanned_categories: Vec<CategorySpend>,
+    /// Types with planned expenses, in order.
     pub sections: Vec<BudgetSection>,
+    /// Categories with their own amount.
     pub lines: Vec<BudgetLine>,
 }
 
@@ -274,6 +303,36 @@ pub struct MonthFlow {
     pub month: u32,
     pub income_cents: i64,
     pub expense_cents: i64,
+    /// Every wallet added up at the month's end: what the user owns less
+    /// what they owe.
+    pub net_worth_cents: i64,
+}
+
+/// Spending under one name (a shop, a service...).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct NameSpend {
+    pub name: String,
+    pub spent: Money,
+    pub count: u32,
+}
+
+/// A charge that comes back month after month with about the same amount.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Subscription {
+    pub name: String,
+    /// Its usual amount.
+    pub amount: Money,
+    /// In how many of the last twelve months it showed up.
+    pub months: u32,
+    /// The usual amount, twelve times.
+    pub yearly: Money,
+}
+
+/// What was spent on one day.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct DaySpend {
+    pub day: Day,
+    pub cents: i64,
 }
 
 /// A category's expenses in a period and in the one before.
@@ -302,4 +361,10 @@ pub struct Insights {
     /// Against the period before; the largest change first. Empty for
     /// "all".
     pub changes: Vec<CategoryChange>,
+    /// Where the period's spending went by name; the most first.
+    pub top_names: Vec<NameSpend>,
+    /// Over the last twelve months; the largest yearly first.
+    pub subscriptions: Vec<Subscription>,
+    /// Every day of the period's month (for a calendar).
+    pub days: Vec<DaySpend>,
 }

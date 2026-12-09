@@ -210,7 +210,10 @@ fn categories_persist_with_their_group() {
         .collect();
     assert_eq!(
         all,
-        [("Other", Group::Other), ("Didi", Group::Transportation)]
+        [
+            ("Other", Group::Other as u8),
+            ("Didi", Group::Transportation as u8)
+        ]
     );
 }
 

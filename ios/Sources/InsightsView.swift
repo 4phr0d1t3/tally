@@ -1,34 +1,76 @@
 import Charts
 import SwiftUI
 
-/// Where the money goes, for the same period as Movements: spending by type
-/// (and its categories), the pace of the period, how it compares with the
-/// one before, and twelve months of income and expenses.
+/// The Insights page's cards, in the order and with the ones hidden that the
+/// user chose (kept in this device's preferences).
+enum InsightCard: String, CaseIterable, Identifiable {
+    case summary, byType, changes, flow, netWorth, savingsRate, subscriptions, topNames, calendar
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .summary: "Spent and income"
+        case .byType: "Spending by type"
+        case .changes: "Against the period before"
+        case .flow: "Income and expenses"
+        case .netWorth: "Net worth"
+        case .savingsRate: "Savings rate"
+        case .subscriptions: "Subscriptions"
+        case .topNames: "Where it goes"
+        case .calendar: "Spending by day"
+        }
+    }
+}
+
+/// Where the money goes, for the same period as Movements. The layout
+/// button turns on a mode to reorder the cards and to hide or show them.
 struct InsightsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
     /// The type whose categories show under the chart.
     @State private var openGroup: UInt8?
+    @AppStorage("insightsOrder") private var savedOrder = ""
+    @AppStorage("insightsHidden") private var savedHidden = ""
+
+    /// Every card, in the user's order (new ones last).
+    private var order: [InsightCard] {
+        let saved = savedOrder.split(separator: ",").compactMap { InsightCard(rawValue: String($0)) }
+        return saved + InsightCard.allCases.filter { !saved.contains($0) }
+    }
+
+    private var hidden: Set<InsightCard> {
+        Set(savedHidden.split(separator: ",").compactMap { InsightCard(rawValue: String($0)) })
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                if let i = store.insights {
+                if nav.insightsEditing {
                     Section {
-                        Summary(insights: i)
-                    }
-                    if !i.byGroup.isEmpty {
-                        Section("Spending by type") {
-                            ByGroupChart(insights: i, open: $openGroup)
+                        ForEach(order) { card in
+                            let shown = !hidden.contains(card)
+                            HStack(spacing: 12) {
+                                Button {
+                                    toggle(card)
+                                } label: {
+                                    Image(systemName: shown ? "eye" : "eye.slash")
+                                        .foregroundStyle(shown ? store.accent : Color.secondary)
+                                        .frame(width: 32)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text(shown ? "Hide" : "Show"))
+                                Text(card.title)
+                                    .foregroundStyle(shown ? Color.primary : Color.secondary)
+                            }
                         }
-                    }
-                    if !i.changes.isEmpty {
-                        Section("Against the period before") {
-                            ForEach(i.changes.prefix(8), id: \.category) { ChangeRow(change: $0) }
+                        .onMove { from, to in
+                            var cards = order
+                            cards.move(fromOffsets: from, toOffset: to)
+                            savedOrder = cards.map(\.rawValue).joined(separator: ",")
                         }
-                    }
-                    Section("Income and expenses") {
-                        MonthsChart(months: i.months)
+                    } footer: {
+                        Text("Drag to reorder; the eye hides or shows a card.")
                     }
                     Section {
                         Toggle(
@@ -38,8 +80,13 @@ struct InsightsView: View {
                                 set: { store.setInsightsCountOutOfBudget($0) }))
                             .tint(store.accent)
                     }
+                } else if let i = store.insights {
+                    ForEach(order.filter { !hidden.contains($0) }) { card in
+                        cardView(card, i)
+                    }
                 }
             }
+            .environment(\.editMode, .constant(nav.insightsEditing ? .active : .inactive))
             .simultaneousGesture(swipe)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(nav.rail ? .hidden : .visible, for: .navigationBar)
@@ -52,6 +99,7 @@ struct InsightsView: View {
                         Button("Next", systemImage: "chevron.right") { store.shift(1) }
                             .disabled(!store.canShift)
                     }
+                    ToolbarItem(placement: .topBarTrailing) { InsightsLayoutButton() }
                 }
             }
             .topBar {
@@ -65,13 +113,81 @@ struct InsightsView: View {
         }
     }
 
+    @ViewBuilder
+    private func cardView(_ card: InsightCard, _ i: Insights) -> some View {
+        switch card {
+        case .summary:
+            Section { Summary(insights: i) }
+        case .byType:
+            if !i.byGroup.isEmpty {
+                Section(card.title) { ByGroupChart(insights: i, open: $openGroup) }
+            }
+        case .changes:
+            if !i.changes.isEmpty {
+                Section(card.title) {
+                    ForEach(i.changes.prefix(8), id: \.category) { ChangeRow(change: $0) }
+                }
+            }
+        case .flow:
+            Section(card.title) { MonthsChart(months: i.months) }
+        case .netWorth:
+            Section(card.title) { NetWorthChart(months: i.months) }
+        case .savingsRate:
+            Section(card.title) { SavingsRateChart(months: i.months) }
+        case .subscriptions:
+            Section {
+                SubscriptionsList(list: i.subscriptions)
+            } header: {
+                Text(card.title)
+            } footer: {
+                Text("Charges that came back in at least three of the last twelve months, for about the same.")
+            }
+        case .topNames:
+            if !i.topNames.isEmpty {
+                Section(card.title) { TopNames(list: i.topNames) }
+            }
+        case .calendar:
+            Section(card.title) { SpendingCalendar(days: i.days) }
+        }
+    }
+
+    private func toggle(_ card: InsightCard) {
+        var set = hidden
+        if set.contains(card) { set.remove(card) } else { set.insert(card) }
+        savedHidden = set.map(\.rawValue).sorted().joined(separator: ",")
+    }
+
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 24)
             .onEnded { drag in
                 let dx = drag.translation.width
-                guard store.canShift, abs(dx) > 80, abs(dx) > abs(drag.translation.height) * 2 else { return }
+                guard !nav.insightsEditing, store.canShift, abs(dx) > 80,
+                      abs(dx) > abs(drag.translation.height) * 2 else { return }
                 withAnimation(.snappy) { store.shift(dx < 0 ? 1 : -1) }
             }
+    }
+}
+
+/// Turns the cards' layout mode on and off; in the app's color while on.
+struct InsightsLayoutButton: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+    var round = false
+
+    var body: some View {
+        if round {
+            RoundButton(
+                systemImage: "slider.horizontal.3", label: "Arrange cards",
+                tint: nav.insightsEditing ? store.accent : nil
+            ) {
+                withAnimation { nav.insightsEditing.toggle() }
+            }
+            .accessibilityAddTraits(nav.insightsEditing ? .isSelected : [])
+        } else {
+            Button("Arrange cards", systemImage: "slider.horizontal.3") {
+                withAnimation { nav.insightsEditing.toggle() }
+            }
+        }
     }
 }
 
@@ -252,5 +368,200 @@ private struct MonthsChart: View {
         }
         .font(.caption)
         .foregroundStyle(.secondary)
+    }
+}
+
+// MARK: Net worth, savings rate
+
+/// For drawing only: charts take floating point.
+private func amount(_ cents: Int64) -> Double { Double(cents) / 100 }
+
+private func monthDate(_ m: MonthFlow) -> Date {
+    Calendar.current.date(from: DateComponents(year: Int(m.year), month: Int(m.month), day: 1)) ?? .now
+}
+
+/// Every wallet added up at each month's end.
+private struct NetWorthChart: View {
+    @Environment(Store.self) private var store
+    let months: [MonthFlow]
+
+    var body: some View {
+        if let last = months.last {
+            let first = months.first?.netWorthCents ?? 0
+            let change = last.netWorthCents - first
+            HStack(alignment: .firstTextBaseline) {
+                Text(store.book.formatMoney(cents: last.netWorthCents))
+                    .font(.title2.bold())
+                    .monospacedDigit()
+                Spacer()
+                Text(verbatim: (change >= 0 ? "+" : "") + store.book.formatMoney(cents: change))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(change >= 0 ? Color.green : Color.red)
+            }
+            Chart(months, id: \.month) { m in
+                AreaMark(x: .value("Month", monthDate(m), unit: .month), y: .value("Net worth", amount(m.netWorthCents)))
+                    .foregroundStyle(store.accent.opacity(0.2))
+                LineMark(x: .value("Month", monthDate(m), unit: .month), y: .value("Net worth", amount(m.netWorthCents)))
+                    .foregroundStyle(store.accent)
+                    .interpolationMethod(.monotone)
+            }
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .month, count: 2)) { _ in
+                    AxisValueLabel(format: .dateTime.month(.narrow))
+                }
+            }
+            .frame(height: 180)
+            .padding(.vertical, 8)
+        }
+    }
+}
+
+/// What share of each month's income was kept: income less expenses.
+private struct SavingsRateChart: View {
+    let months: [MonthFlow]
+
+    private struct RatePoint {
+        let month: Date
+        let rate: Int64
+    }
+
+    /// Whole percent; none for a month without income.
+    private func rate(_ m: MonthFlow) -> Int64? {
+        guard m.incomeCents > 0 else { return nil }
+        return (m.incomeCents - m.expenseCents) * 100 / m.incomeCents
+    }
+
+    var body: some View {
+        let rated = months.compactMap { m in rate(m).map { RatePoint(month: monthDate(m), rate: $0) } }
+        if let latest = rated.last {
+            HStack(alignment: .firstTextBaseline) {
+                Text(verbatim: "\(latest.rate)%")
+                    .font(.title2.bold())
+                    .monospacedDigit()
+                    .foregroundStyle(latest.rate >= 0 ? Color.green : Color.red)
+                Spacer()
+                Text(latest.month.formatted(.dateTime.month(.wide)))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Chart(rated, id: \.month) { p in
+                BarMark(x: .value("Month", p.month, unit: .month), y: .value("Rate", Double(p.rate)))
+                    .foregroundStyle(p.rate >= 0 ? Color.green : Color.red)
+                    .cornerRadius(3)
+            }
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .month, count: 2)) { _ in
+                    AxisValueLabel(format: .dateTime.month(.narrow))
+                }
+            }
+            .frame(height: 160)
+            .padding(.vertical, 8)
+        } else {
+            Text("No income in these months.").foregroundStyle(.secondary)
+        }
+    }
+}
+
+// MARK: Subscriptions, names, calendar
+
+private struct SubscriptionsList: View {
+    @Environment(Store.self) private var store
+    let list: [Subscription]
+
+    var body: some View {
+        if list.isEmpty {
+            Text("None found yet.").foregroundStyle(.secondary)
+        } else {
+            ForEach(list, id: \.name) { s in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.name)
+                        Text("\(s.amount.text) a month")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(s.yearly.text).monospacedDigit()
+                        Text("a year").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            let total = list.reduce(Int64(0)) { $0 + $1.yearly.cents }
+            HStack {
+                Text("Total a year").font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(store.book.formatMoney(cents: total)).monospacedDigit().font(.subheadline.weight(.semibold))
+            }
+        }
+    }
+}
+
+/// The names the period's spending went to, the most first.
+private struct TopNames: View {
+    @Environment(Store.self) private var store
+    let list: [NameSpend]
+
+    var body: some View {
+        let top = list.first?.spent.cents ?? 1
+        ForEach(list, id: \.name) { n in
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(n.name).lineLimit(1)
+                    Text(verbatim: "×\(n.count)").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(n.spent.text).monospacedDigit()
+                }
+                // A share for drawing, not money.
+                Bar(fraction: Double(n.spent.cents) / Double(max(top, 1)), color: store.accent)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+}
+
+/// The month as a calendar: the more spent on a day, the stronger its red.
+private struct SpendingCalendar: View {
+    @Environment(Store.self) private var store
+    let days: [DaySpend]
+
+    /// 1 Sunday ... 7 Saturday, from the user's week start.
+    private var firstWeekday: Int {
+        switch store.weekStart {
+        case .monday: 2
+        case .sunday: 1
+        case .saturday: 7
+        }
+    }
+
+    var body: some View {
+        if let first = days.first {
+            let most = max(days.map(\.cents).max() ?? 0, 1)
+            let weekday = Calendar.current.component(.weekday, from: first.day.date)
+            let blanks = (weekday - firstWeekday + 7) % 7
+            let names = Calendar.current.veryShortStandaloneWeekdaySymbols
+            VStack(spacing: 6) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
+                    ForEach(0..<7, id: \.self) { i in
+                        Text(names[(firstWeekday - 1 + i) % 7])
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(0..<blanks, id: \.self) { _ in Color.clear.frame(height: 36) }
+                    ForEach(days, id: \.day) { d in
+                        // A share for drawing, not money.
+                        let heat = Double(d.cents) / Double(most)
+                        Text(verbatim: "\(d.day.day)")
+                            .font(.caption.monospacedDigit())
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .background(
+                                d.cents > 0 ? Color.red.opacity(0.15 + 0.7 * heat) : Color.primary.opacity(0.05),
+                                in: RoundedRectangle(cornerRadius: 8))
+                            .accessibilityLabel(Text(verbatim: "\(d.day.day): \(store.book.formatMoney(cents: d.cents))"))
+                    }
+                }
+            }
+            .padding(.vertical, 8)
+        }
     }
 }

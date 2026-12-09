@@ -39,7 +39,7 @@ enum Sheet: Identifiable, Hashable {
     case editGroup(GroupInfo)
     case filters
     /// A category's amount in the budget, and its movements there.
-    case plan(UInt16), budgetMovements(BudgetLine)
+    case plan(PlanTarget), budgetMovements(BudgetLine)
     /// A reminder; `nil` for a new one.
     case reminder(Reminder?)
 
@@ -88,6 +88,8 @@ final class Nav {
 
     /// Settings, Categories: the search the rail opens, and its text.
     var categorySearching = false
+    /// Insights: arranging the cards.
+    var insightsEditing = false
     var categoryQuery = ""
     var onCategories: Bool { tab == .settings && settingsPath.last == .categories }
 
@@ -274,6 +276,9 @@ struct Rail: View {
             }
             if nav.tab == .budgets {
                 EditBudgetButton()
+            }
+            if nav.tab == .insights {
+                InsightsLayoutButton(round: true)
             }
             Spacer(minLength: 0)
             RailTabs()
@@ -574,7 +579,7 @@ struct SheetView: View {
             case .editCategory(let category): CategoryForm(editing: category)
             case .editGroup(let group): GroupForm(group: group)
             case .filters: FiltersView()
-            case .plan(let category): PlanForm(category: category)
+            case .plan(let target): PlanForm(target: target)
             case .budgetMovements(let line): BudgetMovements(line: line)
             case .reminder(let reminder): ReminderForm(editing: reminder)
             }

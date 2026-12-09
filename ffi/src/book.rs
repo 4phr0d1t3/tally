@@ -60,7 +60,7 @@ impl Book {
                 .iter()
                 .map(|c| {
                     Item::new(&c.name)
-                        .with_group(Group::from_u8(c.group))
+                        .with_group_index(c.group)
                         .with_look(c.icon, 0)
                 })
                 .collect();
@@ -509,6 +509,24 @@ impl Book {
     /// Renames a group ("" goes back to the default name) and sets its
     /// color.
     ///
+    /// Adds a category type of the user's own, after the app's, and returns
+    /// its position.
+    ///
+    /// # Errors
+    /// `EmptyName`, `NotFound` past 255 types, or I/O failures.
+    pub fn add_group(&self, name: String, color: u8) -> Result<u8> {
+        let mut s = self.lock();
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(BookError::EmptyName);
+        }
+        if s.groups.all().len() >= usize::from(u8::MAX) {
+            return Err(BookError::NotFound);
+        }
+        let index = s.groups.add(Item::new(name).with_look(0, color))?;
+        u8::try_from(index).map_err(|_| BookError::NotFound)
+    }
+
     /// # Errors
     /// `NotFound`, or I/O failures.
     pub fn update_group(&self, index: u8, name: String, color: u8) -> Result<()> {
@@ -634,7 +652,7 @@ impl State {
         Some(CategoryInfo {
             index,
             name: c.name().to_owned(),
-            group: c.group as u8,
+            group: c.group,
             icon: c.icon,
             locked: index == 0,
         })
@@ -678,9 +696,7 @@ fn category_item(name: &str, group: u8, icon: u8) -> Result<Item> {
     if name.is_empty() {
         return Err(BookError::EmptyName);
     }
-    Ok(Item::new(name)
-        .with_group(Group::from_u8(group))
-        .with_look(icon, 0))
+    Ok(Item::new(name).with_group_index(group).with_look(icon, 0))
 }
 
 fn usize_index(index: u64) -> Result<usize> {

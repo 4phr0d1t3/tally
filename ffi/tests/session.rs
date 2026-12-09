@@ -2,7 +2,8 @@
 //! wallets, categories, currency, and reopening.
 
 use tally_ffi::{
-    Book, BookError, Day, DefaultCategory, Defaults, MoveKind, MovementInput, Period, WeekStart,
+    Book, BookError, Day, DefaultCategory, Defaults, MoveKind, MovementInput, Period, PlanTarget,
+    WeekStart,
 };
 
 fn defaults() -> Defaults {
@@ -161,6 +162,7 @@ fn a_whole_session() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // One story, told in order.
 fn budgets_and_insights() {
     let dir = std::env::temp_dir().join(format!("tally-ffi-budgets-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -182,10 +184,24 @@ fn budgets_and_insights() {
     t.add_movement(pay).unwrap();
 
     // Rent: 800 a month from now on; Salary: 5,000 expected.
-    t.set_plan(2, Period::Month, 80_000, false, today, false)
-        .unwrap();
-    t.set_plan(1, Period::Month, 600_000, false, today, false)
-        .unwrap();
+    t.set_plan(
+        PlanTarget::Category { index: 2 },
+        Period::Month,
+        80_000,
+        false,
+        today,
+        false,
+    )
+    .unwrap();
+    t.set_plan(
+        PlanTarget::Category { index: 1 },
+        Period::Month,
+        600_000,
+        false,
+        today,
+        false,
+    )
+    .unwrap();
     let b = t.budget(today);
     let rent = b.lines.iter().find(|l| l.category == 2).unwrap();
     assert_eq!(rent.used.cents, 100_000);
@@ -197,11 +213,28 @@ fn budgets_and_insights() {
     assert_eq!(b.sections.len(), 1);
 
     // This month only, then back to 800 the next one.
-    t.set_plan(2, Period::Month, 120_000, true, today, true)
-        .unwrap();
-    assert_eq!(t.plan(2, today).unwrap().amount_cents, 120_000);
+    t.set_plan(
+        PlanTarget::Category { index: 2 },
+        Period::Month,
+        120_000,
+        true,
+        today,
+        true,
+    )
+    .unwrap();
+    assert_eq!(
+        t.plan(PlanTarget::Category { index: 2 }, today)
+            .unwrap()
+            .amount_cents,
+        120_000
+    );
     let next = t.shift_period(Period::Month, today, 1);
-    assert_eq!(t.plan(2, next).unwrap().amount_cents, 80_000);
+    assert_eq!(
+        t.plan(PlanTarget::Category { index: 2 }, next)
+            .unwrap()
+            .amount_cents,
+        80_000
+    );
     // What was left this month (200) rolls over? Only the one-off rolls.
     assert_eq!(
         t.budget(next)
@@ -214,14 +247,64 @@ fn budgets_and_insights() {
         0
     );
     // Zero takes it out from then on.
-    t.set_plan(2, Period::Month, 0, false, next, false).unwrap();
-    assert!(t.plan(2, next).is_none());
+    t.set_plan(
+        PlanTarget::Category { index: 2 },
+        Period::Month,
+        0,
+        false,
+        next,
+        false,
+    )
+    .unwrap();
+    assert!(t.plan(PlanTarget::Category { index: 2 }, next).is_none());
+
+    // Nothing planned for rent next month: what is spent shows as
+    // unplanned. A plan for the whole Housing type covers it instead.
+    let mut later = input(MoveKind::Expense, 100_000, next);
+    later.category = Some(2);
+    t.add_movement(later).unwrap();
+    let b = t.budget(next);
+    assert_eq!(b.unplanned.cents, 100_000);
+    t.set_plan(
+        PlanTarget::Group { index: 1 },
+        Period::Month,
+        150_000,
+        false,
+        next,
+        false,
+    )
+    .unwrap();
+    let b = t.budget(next);
+    assert_eq!(b.unplanned.cents, 0);
+    let housing = b.sections.iter().find(|s| s.group == 1).unwrap();
+    assert!(housing.plan.is_some());
+    assert_eq!(housing.sum.used.cents, 100_000);
+    // 6,000 of salary expected, 1,500 planned: 4,500 to plan.
+    assert_eq!(b.unassigned.cents, 450_000);
+
+    // A type of the user's own, after the app's twelve.
+    let pets = t.add_group("Pets".into(), 3).unwrap();
+    assert_eq!(pets, 12);
+    let vet = t.add_category("Vet".into(), pets, 20).unwrap();
+    assert_eq!(
+        t.categories()
+            .iter()
+            .find(|c| c.index == vet)
+            .unwrap()
+            .group,
+        pets
+    );
+    assert_eq!(t.groups().len(), 13);
 
     let insights = t.insights(Period::Month, today);
     assert_eq!(insights.spent.cents, 130_000);
     assert_eq!(insights.income.cents, 500_000);
     assert_eq!(insights.by_group[0].group, 1);
     assert_eq!(insights.months.len(), 12);
+    // Salary 5,000 less rent 1,000 and the one-off 300.
+    assert_eq!(insights.months[11].net_worth_cents, 370_000);
+    assert!(insights.days.len() >= 28);
+    assert_eq!(insights.top_names, Vec::new());
     t.set_insights_count_out_of_budget(false).unwrap();
     assert_eq!(t.insights(Period::Month, today).spent.cents, 100_000);
 
