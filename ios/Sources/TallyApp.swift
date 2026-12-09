@@ -9,6 +9,7 @@ struct TallyApp: App {
             switch opened {
             case .success(let store):
                 RootView().environment(store)
+                    .task { await finishPendingTips() }
             case .failure(let error):
                 ContentUnavailableView(
                     "Can't open your data",

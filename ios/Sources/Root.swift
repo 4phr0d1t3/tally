@@ -42,6 +42,8 @@ enum Sheet: Identifiable, Hashable {
     case plan(PlanTarget), budgetMovements(BudgetLine)
     /// A reminder; `nil` for a new one.
     case reminder(Reminder?)
+    /// The tip jar.
+    case tips
 
     var id: Self { self }
 }
@@ -50,6 +52,8 @@ enum Sheet: Identifiable, Hashable {
 @Observable
 final class Nav {
     var tab: Tab = .movements
+    /// Bumped when a tab is left: it is built again, so it opens at the top.
+    var builds: [Tab: Int] = [:]
     var settingsPath: [Page] = []
     var sheet: Sheet?
     /// iPhone Duo: the system's bars stand on the right, and ours join them
@@ -115,12 +119,13 @@ struct RootView: View {
             if nav.rail {
                 // Every page stays built, and only the current one shows, as
                 // in Apple's TabView: switching costs nothing (building a page
-                // on release made the rail's animation stutter), and each tab
-                // keeps its scroll and navigation.
+                // on release made the rail's animation stutter). A tab left
+                // behind is built again, hidden, to open at the top.
                 ZStack {
                     ForEach(Tab.allCases, id: \.self) { tab in
                         let shown = tab == nav.tab
                         TabPage(tab: tab)
+                            .id(nav.builds[tab, default: 0])
                             .opacity(shown ? 1 : 0)
                             // At once: a fade showed both pages half
                             // transparent, which looked like the app dimming.
@@ -149,6 +154,14 @@ struct RootView: View {
             }
         }
         .environment(nav)
+        .onChange(of: nav.tab) { left, _ in
+            // Once the switch has drawn, so building it again, hidden,
+            // does not stutter the rail; not if the user came back already.
+            Task {
+                try? await Task.sleep(for: .milliseconds(500))
+                if nav.tab != left { nav.builds[left, default: 0] += 1 }
+            }
+        }
         // Read here, where a change of color redraws the screen.
         .tint(store.accent)
         .background {
@@ -227,6 +240,7 @@ struct TabLayout: View {
         TabView(selection: $nav.tab) {
             ForEach(Tab.allCases, id: \.self) { tab in
                 TabPage(tab: tab)
+                    .id(nav.builds[tab, default: 0])
                     .tabItem { Label(tab.title, systemImage: tab.icon) }
                     .tag(tab)
             }
@@ -260,6 +274,9 @@ struct Rail: View {
         VStack(spacing: 12) {
             if let sheet = nav.plus {
                 RoundButton(systemImage: "plus", label: "Add") { nav.sheet = sheet }
+            }
+            if nav.tab == .settings && nav.settingsPath.isEmpty {
+                RoundButton(systemImage: "heart.fill", label: "Support Tally", tint: .pink) { nav.sheet = .tips }
             }
             if nav.tab == .movements {
                 MovementSearchButton()
@@ -582,6 +599,7 @@ struct SheetView: View {
             case .plan(let target): PlanForm(target: target)
             case .budgetMovements(let line): BudgetMovements(line: line)
             case .reminder(let reminder): ReminderForm(editing: reminder)
+            case .tips: TipsView()
             }
         }
     }

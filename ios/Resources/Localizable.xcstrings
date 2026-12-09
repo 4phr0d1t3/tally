@@ -52,6 +52,16 @@
         }
       }
     },
+    "A one-time tip. It unlocks nothing: all of Tally is free for everyone.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una propina única. No desbloquea nada: todo Tally es gratis para todos."
+          }
+        }
+      }
+    },
     "A type groups categories, with its own color.": {
       "localizations": {
         "es": {
@@ -1692,12 +1702,42 @@
         }
       }
     },
+    "Support Tally": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apoya a Tally"
+          }
+        }
+      }
+    },
+    "Tally is made by one person, with care. No ads, no accounts, and your money never leaves your iPhone. If it helps you, a tip keeps it growing.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally lo hace una sola persona, con cariño. Sin anuncios, sin cuentas, y tu dinero nunca sale de tu iPhone. Si te ayuda, una propina la mantiene creciendo."
+          }
+        }
+      }
+    },
     "Tap the pencil to plan how much to spend, or expect, by category.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Toca el lápiz para planear cuánto gastar, o esperar, por categoría."
+          }
+        }
+      }
+    },
+    "Thank you!": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¡Gracias!"
           }
         }
       }
@@ -1998,6 +2038,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu propio color"
+          }
+        }
+      }
+    },
+    "Your support means a lot. ❤️": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu apoyo significa mucho. ❤️"
           }
         }
       }

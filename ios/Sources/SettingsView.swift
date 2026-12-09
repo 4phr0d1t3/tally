@@ -71,6 +71,16 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .toolbar {
+                if !nav.rail {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Support Tally", systemImage: "heart.fill") { nav.sheet = .tips }
+                            .buttonStyle(.borderedProminent)
+                            .buttonBorderShape(.circle)
+                            .tint(.pink)
+                    }
+                }
+            }
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .categories: CategoriesView()
