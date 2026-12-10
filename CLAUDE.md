@@ -64,7 +64,7 @@ cargo build --release
 cargo run -p tally-ffi --example seed -- <carpeta vacía>
 ```
 
-`ffi/examples/seed.rs` llena una carpeta nueva con ~18 meses de movimientos inventados (siempre los mismos; se niega a usar una carpeta con datos).
+`ffi/src/sample.rs` genera ~18 meses de movimientos inventados y un presupuesto (siempre los mismos; comercios con nombres inventados, sin marcas reales). `Book::open_sample` lo usa en la carpeta `TallySample`: en builds de TestFlight, Ajustes tiene "Datos de ejemplo" para las capturas, sin tocar los datos del usuario. `ffi/examples/seed.rs` llena con lo mismo una carpeta nueva (se niega a usar una con datos).
 
 ## Registro automático de gastos
 

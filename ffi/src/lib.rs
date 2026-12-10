@@ -13,11 +13,13 @@ mod error;
 mod insights;
 mod model;
 mod period;
+mod sample;
 
 pub use book::Book;
 pub use error::BookError;
 pub use model::*;
 pub use period::{DAYS_MAX, Period};
+pub use sample::english_sample;
 
 uniffi::setup_scaffolding!();
 

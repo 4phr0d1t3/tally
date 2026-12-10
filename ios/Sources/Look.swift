@@ -282,3 +282,18 @@ extension Defaults {
             startingBalanceName: String(localized: "Starting balance"))
     }
 }
+
+extension SampleNames {
+    /// The made-up data's wallets and movement names, in the user's language.
+    static func local() -> SampleNames {
+        SampleNames(
+            debit: String(localized: "Debit card"),
+            credit: String(localized: "Credit card"),
+            savings: String(localized: "Savings"),
+            vouchers: String(localized: "Food vouchers"),
+            payroll: String(localized: "Payroll"),
+            saving: String(localized: "Monthly saving"),
+            cardPayment: String(localized: "Card payment"),
+            cash: String(localized: "Cash withdrawal"))
+    }
+}

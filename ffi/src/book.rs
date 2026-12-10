@@ -30,7 +30,7 @@ pub(crate) struct State {
     pub(crate) names: Names,
     pub(crate) settings: Settings,
     pub(crate) budgets: Budgets,
-    starting_balance_name: String,
+    pub(crate) starting_balance_name: String,
 }
 
 #[allow(clippy::needless_pass_by_value)] // UniFFI hands every argument over owned.
