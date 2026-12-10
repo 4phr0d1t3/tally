@@ -67,22 +67,16 @@ final class Store {
     private(set) var insights: Insights?
     private(set) var insightsCountOutOfBudget = true
 
-    /// TestFlight only: made-up data, in a folder of its own, instead of the
-    /// user's.
-    static let sampleKey = "sampleData"
-
     /// Opens the data in Application Support/Tally, creating it on first
-    /// launch in the user's language; or the made-up data, if it is on.
+    /// launch in the user's language.
     init() throws {
         let base = URL.applicationSupportDirectory
-        if UserDefaults.standard.bool(forKey: Self.sampleKey) {
-            let dir = base.appending(path: "TallySample", directoryHint: .isDirectory)
-            book = try Book.openSample(
-                dir: dir.path(percentEncoded: false), defaults: Defaults.local(), names: SampleNames.local())
-        } else {
-            let dir = base.appending(path: "Tally", directoryHint: .isDirectory)
-            book = try Book.open(dir: dir.path(percentEncoded: false), defaults: Defaults.local())
-        }
+        // TestFlight builds before 1.0 could show made-up data, kept in a
+        // folder of its own: gone now, with its switch.
+        try? FileManager.default.removeItem(at: base.appending(path: "TallySample", directoryHint: .isDirectory))
+        UserDefaults.standard.removeObject(forKey: "sampleData")
+        let dir = base.appending(path: "Tally", directoryHint: .isDirectory)
+        book = try Book.open(dir: dir.path(percentEncoded: false), defaults: Defaults.local())
         let today = book.today()
         anchor = today
         budgetAnchor = today

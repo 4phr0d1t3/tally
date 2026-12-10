@@ -262,32 +262,12 @@
         }
       }
     },
-    "Card payment": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pago de tarjeta"
-          }
-        }
-      }
-    },
     "Cash": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Efectivo"
-          }
-        }
-      }
-    },
-    "Cash withdrawal": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retiro de efectivo"
           }
         }
       }
@@ -432,16 +412,6 @@
         }
       }
     },
-    "Credit card": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tarjeta de crédito"
-          }
-        }
-      }
-    },
     "Currency": {
       "localizations": {
         "es": {
@@ -488,16 +458,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Día del mes"
-          }
-        }
-      }
-    },
-    "Debit card": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tarjeta de débito"
           }
         }
       }
@@ -812,16 +772,6 @@
         }
       }
     },
-    "Food vouchers": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vales de despensa"
-          }
-        }
-      }
-    },
     "For the whole type": {
       "localizations": {
         "es": {
@@ -1112,16 +1062,6 @@
         }
       }
     },
-    "Made-up movements and a budget, to try the app or take screenshots. Your own data stays as it is; turn this off to go back to it.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Movimientos y un presupuesto inventados, para probar la app o tomar capturas. Tus datos se quedan como están; apágalo para volver a ellos."
-          }
-        }
-      }
-    },
     "Maintenance": {
       "localizations": {
         "es": {
@@ -1148,16 +1088,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mes"
-          }
-        }
-      }
-    },
-    "Monthly saving": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ahorro del mes"
           }
         }
       }
@@ -1422,16 +1352,6 @@
         }
       }
     },
-    "Payroll": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nómina"
-          }
-        }
-      }
-    },
     "Period": {
       "localizations": {
         "es": {
@@ -1588,16 +1508,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salario"
-          }
-        }
-      }
-    },
-    "Sample data": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datos de ejemplo"
           }
         }
       }

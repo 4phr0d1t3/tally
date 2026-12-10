@@ -193,20 +193,6 @@ pub struct DefaultCategory {
     pub icon: u8,
 }
 
-/// The made-up data's own words, in the user's language: its wallets and
-/// the names of a few movements.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct SampleNames {
-    pub debit: String,
-    pub credit: String,
-    pub savings: String,
-    pub vouchers: String,
-    pub payroll: String,
-    pub saving: String,
-    pub card_payment: String,
-    pub cash: String,
-}
-
 pub(crate) fn move_kind(kind: Kind) -> MoveKind {
     match kind {
         Kind::Expense => MoveKind::Expense,

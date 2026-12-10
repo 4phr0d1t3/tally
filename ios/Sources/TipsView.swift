@@ -132,12 +132,3 @@ func finishPendingTips() async {
         }
     }
 }
-
-/// TestFlight or Xcode, not the App Store: where the made-up data is offered.
-func isTestBuild() async -> Bool {
-    guard let result = try? await AppTransaction.shared else { return false }
-    switch result {
-    case .verified(let t), .unverified(let t, _):
-        return t.environment != .production
-    }
-}

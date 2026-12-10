@@ -5,9 +5,6 @@ import UIKit
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
-    /// TestFlight only: made-up data for trying the app and screenshots.
-    @AppStorage(Store.sampleKey) private var sample = false
-    @State private var testBuild = false
 
     /// "Tally 0.1.0 (42)": the build number is the workflow's run.
     private static let version: String = {
@@ -65,14 +62,6 @@ struct SettingsView: View {
                 } footer: {
                     Text("New movements start with it.")
                 }
-                if testBuild || sample {
-                    Section {
-                        Toggle("Sample data", isOn: $sample)
-                            .tint(store.accent)
-                    } footer: {
-                        Text("Made-up movements and a budget, to try the app or take screenshots. Your own data stays as it is; turn this off to go back to it.")
-                    }
-                }
                 Section {
                     // Types are edited from their header in Categories.
                     NavigationLink("Categories", value: Page.categories)
@@ -81,7 +70,6 @@ struct SettingsView: View {
                     Text(verbatim: Self.version)
                 }
             }
-            .task { testBuild = await isTestBuild() }
             .navigationTitle("Settings")
             .toolbar {
                 if !nav.rail {
