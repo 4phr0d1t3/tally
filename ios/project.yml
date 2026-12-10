@@ -15,7 +15,6 @@ settings:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     INFOPLIST_FILE: Info.plist
-    TARGETED_DEVICE_FAMILY: "1"
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     SWIFT_VERSION: "5.0"
 
@@ -29,6 +28,8 @@ targets:
         # installed by the workflow. At the target level: XcodeGen's presets
         # for an application set a development identity there, which would
         # override these if they were project settings.
+        # iPhone only. Here too: the preset makes it "1,2" (iPad as well).
+        TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Manual
         DEVELOPMENT_TEAM: 3F58P9B34B
         CODE_SIGN_IDENTITY: Apple Distribution
