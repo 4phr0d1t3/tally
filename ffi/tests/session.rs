@@ -311,3 +311,160 @@ fn budgets_and_insights() {
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn savings_in_the_budget() {
+    let dir = std::env::temp_dir().join(format!("tally-ffi-savings-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    let today = t.today();
+
+    // A savings wallet that starts with 10,000 (not counted anywhere).
+    let fund = t.add_wallet("Fund".into(), 0, 0, true, 1_000_000).unwrap();
+    let saving = t.add_category("Saving".into(), 11, 0).unwrap();
+    let interest = t.add_category("Interest".into(), 10, 0).unwrap();
+
+    // 2,000 moved from cash, 10 of interest, and 50 of rent, unplanned.
+    let mut moved = input(MoveKind::Transfer, 200_000, today);
+    moved.to = Some(fund);
+    t.add_movement(moved).unwrap();
+    let mut earned = input(MoveKind::Income, 1_000, today);
+    earned.category = Some(interest);
+    earned.from = fund;
+    t.add_movement(earned).unwrap();
+    let mut rent = input(MoveKind::Expense, 5_000, today);
+    rent.category = Some(2);
+    t.add_movement(rent).unwrap();
+
+    t.set_plan(
+        PlanTarget::Category { index: saving },
+        Period::Month,
+        300_000,
+        false,
+        today,
+        false,
+    )
+    .unwrap();
+    t.set_plan(
+        PlanTarget::Category { index: 1 },
+        Period::Month,
+        600_000,
+        false,
+        today,
+        false,
+    )
+    .unwrap();
+
+    let b = t.budget(today);
+    let saved = b.lines.iter().find(|l| l.category == saving).unwrap();
+    assert_eq!(saved.used.cents, 201_000);
+    // Its list: the transfer and the interest, not the rent.
+    let listed = t.budget_movements(saved.clone());
+    assert_eq!(listed.iter().map(|d| d.movements.len()).sum::<usize>(), 2);
+    // Spent: the saving and the unplanned rent; received: the interest,
+    // though only salary is planned.
+    assert_eq!(b.unplanned.cents, 5_000);
+    assert_eq!(b.expenses.used.cents, 206_000);
+    assert_eq!(b.expenses.planned.cents, 300_000);
+    assert_eq!(b.income.used.cents, 1_000);
+    assert_eq!(b.income.planned.cents, 600_000);
+
+    let i = t.insights(Period::Month, today);
+    assert_eq!(i.saved.cents, 201_000);
+    assert_eq!(i.income.cents, 1_000);
+    assert_eq!(i.spent.cents, 5_000);
+
+    drop(t);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Every Insights card on a known month, June 2025: Netflix 199 on the 15th
+/// of every month from January, the supermarket 400 in May and 300 + 500 in
+/// June, salary 5,000 in May and June, and a transfer that never counts.
+#[test]
+fn insights_add_up() {
+    let dir = std::env::temp_dir().join(format!("tally-ffi-insights-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    let day = |month, day| Day {
+        year: 2025,
+        month,
+        day,
+    };
+    let spend = |name: &str, cents, date| {
+        let mut m = input(MoveKind::Expense, cents, date);
+        m.name = name.into();
+        m.category = Some(2);
+        t.add_movement(m).unwrap();
+    };
+    for month in 1..=6 {
+        // The same name, whatever its case and spaces.
+        spend(
+            if month == 3 { " netflix " } else { "Netflix" },
+            19_900,
+            day(month, 15),
+        );
+    }
+    spend("Super", 40_000, day(5, 5));
+    spend("Super", 30_000, day(6, 10));
+    spend("Super", 50_000, day(6, 20));
+    for month in [5, 6] {
+        let mut pay = input(MoveKind::Income, 500_000, day(month, 1));
+        pay.category = Some(1);
+        t.add_movement(pay).unwrap();
+    }
+    let savings = t.add_wallet("Fund".into(), 0, 0, true, 0).unwrap();
+    let mut moved = input(MoveKind::Transfer, 100_000, day(6, 2));
+    moved.to = Some(savings);
+    t.add_movement(moved).unwrap();
+
+    let i = t.insights(Period::Month, day(6, 15));
+    assert_eq!(i.spent.cents, 99_900);
+    assert_eq!(i.income.cents, 500_000);
+    assert_eq!(i.saved.cents, 100_000);
+    assert_eq!(i.by_group.len(), 1);
+    assert_eq!(i.by_group[0].spent.cents, 99_900);
+    assert_eq!(i.by_category[0].category, Some(2));
+    // A month that is over: no pace.
+    assert_eq!(i.projected, None);
+    assert_eq!((i.days_elapsed, i.days_total), (30, 30));
+
+    // Against May: 199 + 400.
+    assert_eq!(i.changes.len(), 1);
+    assert_eq!(
+        (i.changes[0].now_cents, i.changes[0].before_cents),
+        (99_900, 59_900)
+    );
+
+    let names: Vec<(&str, i64, u32)> = i
+        .top_names
+        .iter()
+        .map(|n| (n.name.as_str(), n.spent.cents, n.count))
+        .collect();
+    assert_eq!(names, [("Super", 80_000, 2), ("Netflix", 19_900, 1)]);
+
+    assert_eq!(i.subscriptions.len(), 1);
+    let s = &i.subscriptions[0];
+    assert_eq!(s.name.to_lowercase(), "netflix");
+    assert_eq!(
+        (s.amount.cents, s.months, s.yearly.cents),
+        (19_900, 6, 238_800)
+    );
+
+    assert_eq!(i.days.len(), 30);
+    let on = |d: u32| i.days[d as usize - 1].cents;
+    assert_eq!((on(10), on(15), on(20), on(1)), (30_000, 19_900, 50_000, 0));
+
+    assert_eq!(i.months.len(), 12);
+    let june = i.months[11];
+    let may = i.months[10];
+    assert_eq!((june.year, june.month), (2025, 6));
+    assert_eq!((june.income_cents, june.expense_cents), (500_000, 99_900));
+    assert_eq!((may.income_cents, may.expense_cents), (500_000, 59_900));
+    // 10,000 in, six Netflix and 1,200 at the supermarket out.
+    assert_eq!(june.net_worth_cents, 1_000_000 - 6 * 19_900 - 120_000);
+    assert_eq!(i.months[0].net_worth_cents, 0);
+
+    drop(t);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

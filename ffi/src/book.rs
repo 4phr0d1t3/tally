@@ -658,7 +658,7 @@ impl State {
         })
     }
 
-    fn movement(&self, index: usize, r: &Record, date: NaiveDate) -> Movement {
+    pub(crate) fn movement(&self, index: usize, r: &Record, date: NaiveDate) -> Movement {
         let currency = self.settings.currency();
         let signed = if r.kind == Kind::Income {
             r.amount_cents

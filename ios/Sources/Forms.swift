@@ -59,10 +59,8 @@ struct MovementForm: View {
                         .fullSeparator()
                 }
                 DatePicker("Date", selection: $date, displayedComponents: .date)
-                if kind == .expense {
-                    Toggle("Out of the budget", isOn: $outOfBudget)
-                        .tint(store.accent)
-                }
+                Toggle("Out of the budget", isOn: $outOfBudget)
+                    .tint(store.accent)
             }
             if editing != nil && !nav.rail {
                 Section {
@@ -114,7 +112,7 @@ struct MovementForm: View {
             kind: kind, amountCents: cents, name: name,
             category: kind == .transfer ? nil : category,
             from: from, to: kind == .transfer ? to : nil,
-            date: Day(date), outOfBudget: kind == .expense && outOfBudget)
+            date: Day(date), outOfBudget: outOfBudget)
         error = store.run { book in
             if let index = editing {
                 try book.updateMovement(index: index, input: input)

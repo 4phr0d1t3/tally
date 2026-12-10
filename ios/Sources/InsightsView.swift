@@ -208,6 +208,13 @@ private struct Summary: View {
                     Text(insights.income.text).font(.title2.bold()).monospacedDigit().foregroundStyle(.green)
                 }
             }
+            if insights.saved.cents != 0 {
+                HStack {
+                    Text("Saved").font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(insights.saved.text).font(.headline).monospacedDigit().foregroundStyle(.blue)
+                }
+            }
             if let projected = insights.projected, insights.daysElapsed < insights.daysTotal {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("At this pace you will spend \(projected.text) by the end of the period.")
@@ -542,12 +549,17 @@ private struct SpendingCalendar: View {
             let names = Calendar.current.veryShortStandaloneWeekdaySymbols
             VStack(spacing: 6) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
+                    // Ids of their own: the headers' and the blanks' numbers
+                    // would collide in the same grid.
                     ForEach(0..<7, id: \.self) { i in
                         Text(names[(firstWeekday - 1 + i) % 7])
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
+                            .id("name\(i)")
                     }
-                    ForEach(0..<blanks, id: \.self) { _ in Color.clear.frame(height: 36) }
+                    ForEach(0..<blanks, id: \.self) { i in
+                        Color.clear.frame(height: 36).id("blank\(i)")
+                    }
                     ForEach(days, id: \.day) { d in
                         // A share for drawing, not money.
                         let heat = Double(d.cents) / Double(most)

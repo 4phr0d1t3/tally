@@ -1522,6 +1522,16 @@
         }
       }
     },
+    "Saved": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahorrado"
+          }
+        }
+      }
+    },
     "Savings": {
       "localizations": {
         "es": {

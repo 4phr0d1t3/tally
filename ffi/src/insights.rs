@@ -91,6 +91,7 @@ impl Book {
         Insights {
             spent: money(now.expense),
             income: money(now.income),
+            saved: money(now.saved),
             by_group,
             by_category,
             months: s.months(range.map_or(anchor, |(_, last)| last)),
@@ -123,6 +124,8 @@ impl Book {
 struct Flows {
     income: i64,
     expense: i64,
+    /// Put into savings wallets, from spending ones or as income.
+    saved: i64,
     by_category: Vec<i64>,
     by_group: Vec<i64>,
 }
@@ -138,18 +141,35 @@ impl State {
         let mut f = Flows {
             income: 0,
             expense: 0,
+            saved: 0,
             by_category: vec![0; self.categories.all().len()],
             by_group: vec![0; self.groups.all().len()],
         };
+        let is_savings = |w: u16| {
+            self.wallets
+                .get(w)
+                .is_some_and(tally_core::Item::is_savings)
+        };
         for (_, r) in self.ledger.live() {
-            if !self.counts(r) {
-                continue;
-            }
             if let Some((first, last)) = range {
                 let day = local_date(r.timestamp);
                 if day < first || day > last {
                     continue;
                 }
+            }
+            // Into a savings wallet: from a spending one, or as income.
+            let skipped = r.is_starting_balance()
+                || (r.is_out_of_budget() && self.settings.insights_skip_out_of_budget());
+            let into_savings = match r.kind {
+                Kind::Transfer => is_savings(r.to_account) && !is_savings(r.account),
+                Kind::Income => is_savings(r.account),
+                Kind::Expense => false,
+            };
+            if into_savings && !skipped {
+                f.saved += r.amount_cents;
+            }
+            if !self.counts(r) {
+                continue;
             }
             if r.kind == Kind::Income {
                 f.income += r.amount_cents;

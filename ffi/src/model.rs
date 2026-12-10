@@ -348,6 +348,8 @@ pub struct CategoryChange {
 pub struct Insights {
     pub spent: Money,
     pub income: Money,
+    /// Put into savings wallets, from spending ones or as income.
+    pub saved: Money,
     /// Most first.
     pub by_group: Vec<Share>,
     /// Most first.

@@ -383,11 +383,7 @@ struct BudgetMovements: View {
     let line: BudgetLine
 
     var body: some View {
-        let days = store.book.days(period: line.period, anchor: line.last)
-            .compactMap { day -> DayGroup? in
-                let kept = day.movements.filter { $0.category?.index == line.category && !$0.outOfBudget }
-                return kept.isEmpty ? nil : DayGroup(date: day.date, totalCents: 0, totalText: "", movements: kept)
-            }
+        let days = store.book.budgetMovements(line: line)
         List {
             ForEach(days, id: \.date) { day in
                 Section(DayHeader.title(of: day.date)) {

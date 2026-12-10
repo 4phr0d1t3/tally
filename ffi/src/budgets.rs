@@ -6,14 +6,14 @@
 use std::collections::HashMap;
 
 use chrono::NaiveDate;
-use tally_core::{Group, Kind, Plan};
+use tally_core::{Group, Kind, Plan, Record};
 
 use crate::book::{Book, State};
 use crate::dates::{from_day, local_date, to_day, today};
 use crate::error::{BookError, Result};
 use crate::model::{
-    BudgetLine, BudgetSection, BudgetSum, BudgetView, CategorySpend, Day, Money, PlanInfo,
-    PlanTarget,
+    BudgetLine, BudgetSection, BudgetSum, BudgetView, CategorySpend, Day, DayGroup, Money,
+    PlanInfo, PlanTarget,
 };
 use crate::period::{self, DAYS_MAX, Period};
 
@@ -106,11 +106,17 @@ impl Book {
         });
         let (income_planned, income_used) = add(&mut lines.iter().filter(|l| l.income));
 
-        // What was spent this month where nothing is planned.
+        // What came in or was spent this month where nothing is planned.
         let month = period::range(Period::Month, anchor, s.week_start());
         let mut unplanned_categories = Vec::new();
+        let mut unplanned_income = 0;
         if let Some((first, last)) = month {
             let month_flows = s.budget_flows(first, last);
+            unplanned_income = (0..=u16::MAX)
+                .zip(&month_flows.income)
+                .filter(|(i, _)| !lines.iter().any(|l| l.income && l.category == *i))
+                .map(|(_, cents)| cents)
+                .sum();
             for (index, item) in s.categories.active() {
                 let spent = month_flows
                     .expense
@@ -130,17 +136,66 @@ impl Book {
             }
         }
         unplanned_categories.sort_by_key(|c| std::cmp::Reverse(c.spent.cents));
-        let unplanned = unplanned_categories.iter().map(|c| c.spent.cents).sum();
+        let unplanned: i64 = unplanned_categories.iter().map(|c| c.spent.cents).sum();
 
         BudgetView {
-            expenses: sum(spent_planned, spent_used),
-            income: sum(income_planned, income_used),
+            // Everything spent and received, planned or not, against
+            // what is planned.
+            expenses: sum(spent_planned, spent_used + unplanned),
+            income: sum(income_planned, income_used + unplanned_income),
             unassigned: money(income_planned - spent_planned),
             unplanned: money(unplanned),
             unplanned_categories,
             sections,
             lines,
         }
+    }
+
+    /// The movements that count in `line`, by day, newest first: the same
+    /// ones its amount adds up.
+    pub fn budget_movements(&self, line: BudgetLine) -> Vec<DayGroup> {
+        let s = self.lock();
+        let (Some(first), Some(last)) = (from_day(line.first), from_day(line.last)) else {
+            return Vec::new();
+        };
+        let whole_type = line.category == u16::MAX;
+        let counts = |(category, income): (u16, bool)| {
+            if whole_type {
+                !income
+                    && s.categories
+                        .get(category)
+                        .is_some_and(|c| c.group == line.group)
+            } else {
+                category == line.category && income == line.income
+            }
+        };
+        let savings = s.savings_category();
+        let mut found: Vec<(NaiveDate, usize, &Record)> = s
+            .ledger
+            .live()
+            .map(|(i, r)| (local_date(r.timestamp), i, r))
+            .filter(|(d, _, r)| {
+                first <= *d
+                    && *d <= last
+                    && s.budget_targets(r, savings)
+                        .into_iter()
+                        .flatten()
+                        .any(counts)
+            })
+            .collect();
+        found.sort_unstable_by_key(|&(_, i, r)| std::cmp::Reverse((r.timestamp, i)));
+        found
+            .chunk_by(|a, b| a.0 == b.0)
+            .map(|same_day| DayGroup {
+                date: to_day(same_day[0].0),
+                total_cents: 0,
+                total_text: String::new(),
+                movements: same_day
+                    .iter()
+                    .map(|&(d, i, r)| s.movement(i, r, d))
+                    .collect(),
+            })
+            .collect()
     }
 
     /// The amount that applies to `target` around `anchor`, if any.
@@ -224,6 +279,45 @@ impl Flows {
 }
 
 impl State {
+    /// The category money coming into savings counts in: the first of the
+    /// Savings type.
+    fn savings_category(&self) -> Option<u16> {
+        self.categories
+            .active()
+            .find(|(_, c)| c.group == SAVINGS)
+            .map(|(i, _)| i)
+    }
+
+    /// Where a movement counts in the budget: each category it adds to, and
+    /// whether as income. Nothing for one out of the budget or a starting
+    /// balance. Money that comes into a savings wallet, from a spending one
+    /// or as income (interest...), is saving too.
+    fn budget_targets(&self, r: &Record, savings: Option<u16>) -> [Option<(u16, bool)>; 2] {
+        if r.is_out_of_budget() || r.is_starting_balance() {
+            return [None, None];
+        }
+        let is_savings = |w: u16| {
+            self.wallets
+                .get(w)
+                .is_some_and(tally_core::Item::is_savings)
+        };
+        match r.kind {
+            Kind::Expense => [Some((r.category, false)), None],
+            Kind::Income => [
+                Some((r.category, true)),
+                savings
+                    .filter(|_| is_savings(r.account))
+                    .map(|c| (c, false)),
+            ],
+            Kind::Transfer => [
+                savings
+                    .filter(|_| is_savings(r.to_account) && !is_savings(r.account))
+                    .map(|c| (c, false)),
+                None,
+            ],
+        }
+    }
+
     fn budget_flows(&self, first: NaiveDate, last: NaiveDate) -> Flows {
         let n = self.categories.all().len();
         let mut f = Flows {
@@ -231,53 +325,30 @@ impl State {
             expense: vec![0; n],
             expense_by_group: vec![0; self.groups.all().len()],
         };
-        // Money put into a savings wallet from a spending one is saving:
-        // it counts in the first category of the Savings type.
-        let savings = self
-            .categories
-            .active()
-            .find(|(_, c)| c.group == SAVINGS)
-            .map(|(i, _)| i);
-        let is_savings = |w: u16| {
-            self.wallets
-                .get(w)
-                .is_some_and(tally_core::Item::is_savings)
-        };
-        let spend = |f: &mut Flows, category: u16, cents: i64| {
-            if let Some(e) = f.expense.get_mut(usize::from(category)) {
-                *e += cents;
-            }
-            if let Some(g) = self
-                .categories
-                .get(category)
-                .and_then(|c| f.expense_by_group.get_mut(usize::from(c.group)))
-            {
-                *g += cents;
-            }
-        };
+        let savings = self.savings_category();
         for (_, r) in self.ledger.live() {
-            if r.is_out_of_budget() || r.is_starting_balance() {
-                continue;
-            }
             let day = local_date(r.timestamp);
             if day < first || day > last {
                 continue;
             }
-            match r.kind {
-                Kind::Transfer => {
-                    if let Some(c) = savings
-                        && is_savings(r.to_account)
-                        && !is_savings(r.account)
-                    {
-                        spend(&mut f, c, r.amount_cents);
-                    }
-                }
-                Kind::Income => {
-                    if let Some(c) = f.income.get_mut(usize::from(r.category)) {
+            for (category, income) in self.budget_targets(r, savings).into_iter().flatten() {
+                let i = usize::from(category);
+                if income {
+                    if let Some(c) = f.income.get_mut(i) {
                         *c += r.amount_cents;
                     }
+                    continue;
                 }
-                Kind::Expense => spend(&mut f, r.category, r.amount_cents),
+                if let Some(e) = f.expense.get_mut(i) {
+                    *e += r.amount_cents;
+                }
+                if let Some(g) = self
+                    .categories
+                    .get(category)
+                    .and_then(|c| f.expense_by_group.get_mut(usize::from(c.group)))
+                {
+                    *g += r.amount_cents;
+                }
             }
         }
         f
