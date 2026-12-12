@@ -18,7 +18,7 @@ struct WalletsView: View {
                             nav.sheet = .editWallet(wallet)
                         } label: {
                             HStack(spacing: 12) {
-                                Badge(icon: wallet.icon, color: Look.color(wallet.color))
+                                Badge(icon: wallet.icon, color: store.color(wallet.color))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(wallet.name)
                                     if wallet.savings {

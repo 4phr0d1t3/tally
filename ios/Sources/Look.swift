@@ -148,12 +148,14 @@ enum Look {
     ]
     static let transferIcon: UInt8 = 35
 
-    /// Colors of wallets and category groups, by the stored number.
-    static let palette: [Color] = [
+    /// The colors a new user starts with (0xRRGGBB). Rust keeps the user's
+    /// own list from them; wallets and types store a position in it, so
+    /// these stay in this order.
+    static let defaultColors: [UInt32] = [
         0x636366, 0xE05A5A, 0xF0A04B, 0xE5B93C, 0x4FC785,
         0x42BDB3, 0x5E9FF0, 0x7B7FF0, 0xA98CF0, 0xE88CC4,
         0x8E8E93, 0xAC8E68, 0x4CB8E8, 0x9CC244,
-    ].map { Color(hex: $0) }
+    ]
 
     /// The tip jar's: the system's pink reads as red, more so under glass.
     static let pink = Color(hex: 0xFF6EB4)
@@ -165,10 +167,6 @@ enum Look {
     /// A balance's color: green above zero (blue for savings), red below.
     static func moneyColor(_ cents: Int64, savings: Bool = false) -> Color {
         cents > 0 ? (savings ? .blue : .green) : cents < 0 ? .red : .primary
-    }
-
-    static func color(_ index: UInt8) -> Color {
-        palette.indices.contains(Int(index)) ? palette[Int(index)] : palette[0]
     }
 
     /// Default names of the category groups, in the order of Rust's `Group`.
@@ -279,6 +277,7 @@ extension Defaults {
             ],
             // Rust's Vec<u8> arrives in Swift as Data. One per group.
             groupColors: Data([10, 11, 6, 2, 9, 1, 8, 3, 5, 12, 13, 4]),
-            startingBalanceName: String(localized: "Starting balance"))
+            startingBalanceName: String(localized: "Starting balance"),
+            colors: defaultColors)
     }
 }

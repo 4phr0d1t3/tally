@@ -149,6 +149,21 @@ pub struct Defaults {
     pub group_colors: Vec<u8>,
     /// Name of the movement that holds a new wallet's starting balance.
     pub starting_balance_name: String,
+    /// The colors the user starts with, as 0xRRGGBB, in the order their
+    /// positions (`wallet_color`, `group_colors`...) point to.
+    pub colors: Vec<u32>,
+}
+
+/// One of the user's colors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ColorInfo {
+    /// What wallets, types and the accent store.
+    pub index: u8,
+    /// 0xRRGGBB.
+    pub rgb: u32,
+    /// Wallets (archived too), category types and the accent painted with
+    /// it: it cannot be deleted while above zero.
+    pub uses: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]

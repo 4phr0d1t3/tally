@@ -29,6 +29,10 @@ fn defaults() -> Defaults {
         ],
         group_colors: vec![10, 11, 6, 2, 9, 1, 8, 3, 5, 12, 13, 4],
         starting_balance_name: "Starting balance".into(),
+        colors: vec![
+            0x63_6366, 0xE0_5A5A, 0xF0_A04B, 0xE5_B93C, 0x4F_C785, 0x42_BDB3, 0x5E_9FF0, 0x7B_7FF0,
+            0xA9_8CF0, 0xE8_8CC4, 0x8E_8E93, 0xAC_8E68, 0x4C_B8E8, 0x9C_C244,
+        ],
     }
 }
 
@@ -466,6 +470,39 @@ fn insights_add_up() {
     assert_eq!(june.net_worth_cents, 1_000_000 - 6 * 19_900 - 120_000);
     assert_eq!(i.months[0].net_worth_cents, 0);
 
+    drop(t);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn colors_in_use_stay() {
+    let dir = std::env::temp_dir().join(format!("tally-colors-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    // The defaults, in order; Cash uses 4, and types use theirs.
+    let colors = t.colors();
+    assert_eq!(colors.len(), 14);
+    assert_eq!(colors[1].rgb, 0xE0_5A5A);
+    assert!(colors[4].uses > 0);
+    assert_eq!(t.delete_color(4), Err(BookError::ColorInUse));
+
+    // A new one, changed, used as the accent, then free and deleted.
+    let mine = t.add_color(0x12_3456).unwrap();
+    assert_eq!(mine, 14);
+    t.update_color(mine, 0x65_4321).unwrap();
+    t.set_accent(mine + 1).unwrap();
+    assert_eq!(t.delete_color(mine), Err(BookError::ColorInUse));
+    t.set_accent(0).unwrap();
+    t.delete_color(mine).unwrap();
+    assert!(t.colors().iter().all(|c| c.index != mine));
+    assert_eq!(t.update_color(mine, 0), Err(BookError::NotFound));
+    // Its position is not used again.
+    assert_eq!(t.add_color(0xFF_FFFF).unwrap(), 15);
+
+    // A color only an archived wallet uses is still in use.
+    let w = t.add_wallet("Old".into(), 1, 15, false, 0).unwrap();
+    t.archive_wallet(w).unwrap();
+    assert_eq!(t.delete_color(15), Err(BookError::ColorInUse));
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();
 }

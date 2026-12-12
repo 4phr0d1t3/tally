@@ -19,6 +19,10 @@ pub enum BookError {
     LastWallet,
     /// "Other" cannot be archived.
     LockedCategory,
+    /// A wallet, a category type or the app's accent still uses the color.
+    ColorInUse,
+    /// No room for more colors.
+    Full,
 }
 
 impl std::fmt::Display for BookError {
@@ -31,6 +35,8 @@ impl std::fmt::Display for BookError {
             Self::NotFound => f.write_str("not found"),
             Self::LastWallet => f.write_str("the last wallet cannot be archived"),
             Self::LockedCategory => f.write_str("this category cannot be archived"),
+            Self::ColorInUse => f.write_str("the color is in use"),
+            Self::Full => f.write_str("no room for more"),
         }
     }
 }

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use chrono::NaiveDate;
 use tally_core::money::{CURRENCIES, Currency};
 use tally_core::record::{NO_ACCOUNT, NO_CATEGORY, NO_NOTE};
-use tally_core::{Budgets, Catalog, Group, Item, Kind, Ledger, Names, Record, Settings};
+use tally_core::{Budgets, Catalog, Group, Item, Kind, Ledger, Names, Palette, Record, Settings};
 
 use crate::dates::{from_day, local_date, now, timestamp_on, to_day, today};
 use crate::error::{BookError, Result};
@@ -30,6 +30,7 @@ pub(crate) struct State {
     pub(crate) names: Names,
     pub(crate) settings: Settings,
     pub(crate) budgets: Budgets,
+    pub(crate) palette: Palette,
     starting_balance_name: String,
 }
 
@@ -82,6 +83,10 @@ impl Book {
             names: Names::open(dir.join("names.tly"))?,
             settings: Settings::open(dir.join("settings.tly"))?,
             budgets: Budgets::open(dir.join("budgets.tly"))?,
+            palette: Palette::open(
+                dir.join("colors.tly"),
+                &crate::colors::rgb_list(&defaults.colors),
+            )?,
             starting_balance_name: defaults.starting_balance_name,
         };
         state.mark_starting_balances()?;

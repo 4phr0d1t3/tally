@@ -5,6 +5,8 @@ import UIKit
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
+    /// Whose defaults show: expenses' or income's.
+    @State private var defaultsKind = MoveKind.expense
 
     /// "Tally 0.1.0 (42)": the build number is the workflow's run.
     private static let version: String = {
@@ -33,35 +35,39 @@ struct SettingsView: View {
                             .frame(width: 22, height: 22)
                     }
                 }
-                Section {
-                    CategoryField(
-                        title: "Expense", iconAfterName: true,
-                        selection: Binding(
-                            get: { store.defaultExpense },
-                            set: { store.setDefaultCategory(.expense, $0) }))
-                    .fullSeparator()
-                    CategoryField(
-                        title: "Income", iconAfterName: true,
-                        selection: Binding(
-                            get: { store.defaultIncome },
-                            set: { store.setDefaultCategory(.income, $0) }))
-                } header: {
-                    Text("Default category")
+                NavigationLink(value: Page.colors) {
+                    LabeledContent("Colors") {
+                        HStack(spacing: -6) {
+                            ForEach(store.colors.prefix(5), id: \.index) { c in
+                                Circle()
+                                    .fill(Color(hex: c.rgb))
+                                    .frame(width: 22, height: 22)
+                                    .overlay(Circle().stroke(Color(.secondarySystemGroupedBackground), lineWidth: 2))
+                            }
+                        }
+                    }
                 }
                 Section {
-                    WalletField(
-                        title: "Expense", iconAfterName: true,
+                    // One kind at a time: its category and wallet below.
+                    Picker("Kind", selection: $defaultsKind) {
+                        Text("Expense").tag(MoveKind.expense)
+                        Text("Income").tag(MoveKind.income)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    CategoryField(
+                        title: "Category", iconAfterName: true,
                         selection: Binding(
-                            get: { store.defaultExpenseWallet },
-                            set: { store.setDefaultWallet(.expense, $0) }))
+                            get: { defaultsKind == .income ? store.defaultIncome : store.defaultExpense },
+                            set: { store.setDefaultCategory(defaultsKind, $0) }))
                     .fullSeparator()
                     WalletField(
-                        title: "Income", iconAfterName: true,
+                        title: "Wallet", iconAfterName: true,
                         selection: Binding(
-                            get: { store.defaultIncomeWallet },
-                            set: { store.setDefaultWallet(.income, $0) }))
+                            get: { defaultsKind == .income ? store.defaultIncomeWallet : store.defaultExpenseWallet },
+                            set: { store.setDefaultWallet(defaultsKind, $0) }))
                 } header: {
-                    Text("Default wallet")
+                    Text("Defaults")
                 } footer: {
                     Text("New movements start with them.")
                 }
@@ -88,6 +94,7 @@ struct SettingsView: View {
                 switch page {
                 case .categories: CategoriesView()
                 case .appColor: AccentPage()
+                case .colors: ColorsPage()
                 case .reminders: RemindersView()
                 }
             }
@@ -290,25 +297,30 @@ struct AccentGrid: View {
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: IconGrid.size), spacing: 14)], spacing: 14) {
-            ForEach(0...Look.palette.count, id: \.self) { i in
-                let index = UInt8(i)
-                Button {
-                    store.setAccent(index)
-                } label: {
-                    Circle()
-                        .fill(i == 0 ? Color(uiColor: .systemBlue) : Look.palette[i - 1])
-                        .frame(width: IconGrid.size, height: IconGrid.size)
-                        .overlay {
-                            if store.accentIndex == index {
-                                Glyph(name: "checkmark", size: IconGrid.size)
-                                    .foregroundStyle(.white)
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
+            // The system's blue, then the user's colors (stored from 1).
+            swatch(Color(uiColor: .systemBlue), accent: 0)
+            ForEach(store.colors, id: \.index) { c in
+                swatch(Color(hex: c.rgb), accent: c.index + 1)
             }
         }
         .padding(.vertical, 8)
+    }
+
+    private func swatch(_ color: Color, accent: UInt8) -> some View {
+        Button {
+            store.setAccent(accent)
+        } label: {
+            Circle()
+                .fill(color)
+                .frame(width: IconGrid.size, height: IconGrid.size)
+                .overlay {
+                    if store.accentIndex == accent {
+                        Glyph(name: "checkmark", size: IconGrid.size)
+                            .foregroundStyle(.white)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -181,6 +181,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             .collect(),
         group_colors: vec![10, 11, 6, 2, 9, 1, 8, 3, 5, 12, 13, 4],
         starting_balance_name: "Starting balance".into(),
+        colors: vec![
+            0x63_6366, 0xE0_5A5A, 0xF0_A04B, 0xE5_B93C, 0x4F_C785, 0x42_BDB3, 0x5E_9FF0, 0x7B_7FF0,
+            0xA9_8CF0, 0xE8_8CC4, 0x8E_8E93, 0xAC_8E68, 0x4C_B8E8, 0x9C_C244,
+        ],
     };
     let book = Book::open(dir.to_string_lossy().into_owned(), defaults)?;
 

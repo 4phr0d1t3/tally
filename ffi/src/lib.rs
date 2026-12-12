@@ -8,6 +8,7 @@
 
 mod book;
 mod budgets;
+mod colors;
 mod dates;
 mod error;
 mod insights;

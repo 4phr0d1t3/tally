@@ -323,13 +323,13 @@ struct MovementRow: View {
 
     @ViewBuilder private var badge: some View {
         if movement.startingBalance {
-            Badge(icon: movement.from.icon, color: Look.color(movement.from.color))
+            Badge(icon: movement.from.icon, color: store.color(movement.from.color))
         } else if movement.kind == .transfer {
             Badge(icon: Look.transferIcon, color: Color(.systemGray))
         } else if let c = movement.category {
             Badge(icon: c.icon, color: store.groupColor(c.group))
         } else {
-            Badge(icon: movement.from.icon, color: Look.color(movement.from.color))
+            Badge(icon: movement.from.icon, color: store.color(movement.from.color))
         }
     }
 

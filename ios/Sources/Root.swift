@@ -28,7 +28,7 @@ enum Tab: Hashable, CaseIterable {
 
 /// Pages pushed inside Settings.
 enum Page: Hashable {
-    case categories, appColor, reminders
+    case categories, appColor, reminders, colors
 }
 
 /// The forms, shown as sheets.
@@ -44,6 +44,8 @@ enum Sheet: Identifiable, Hashable {
     case reminder(Reminder?)
     /// The tip jar.
     case tips
+    /// One of the user's colors, in the system's picker; `nil` adds one.
+    case color(UInt8?)
 
     var id: Self { self }
 }
@@ -80,6 +82,7 @@ final class Nav {
             switch settingsPath.last {
             case .categories: .newCategory
             case .reminders: .reminder(nil)
+            case .colors: .color(nil)
             default: nil
             }
         }
@@ -589,6 +592,15 @@ struct SheetView: View {
     let sheet: Sheet
 
     var body: some View {
+        if case .color(let index) = sheet {
+            // The system's picker has its own bar.
+            ColorSheet(index: index)
+        } else {
+            forms
+        }
+    }
+
+    private var forms: some View {
         NavigationStack {
             switch sheet {
             case .newMovement: MovementForm(editing: nil)
@@ -603,6 +615,7 @@ struct SheetView: View {
             case .budgetMovements(let line): BudgetMovements(line: line)
             case .reminder(let reminder): ReminderForm(editing: reminder)
             case .tips: TipsView()
+            case .color: EmptyView()
             }
         }
     }

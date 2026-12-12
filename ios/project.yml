@@ -50,6 +50,20 @@ targets:
         buildPhase: resources
       - path: Resources/es.lproj
         buildPhase: resources
+      - path: Resources/pt-BR.lproj
+        buildPhase: resources
+      - path: Resources/fr.lproj
+        buildPhase: resources
+      - path: Resources/de.lproj
+        buildPhase: resources
+      - path: Resources/it.lproj
+        buildPhase: resources
+      - path: Resources/ja.lproj
+        buildPhase: resources
+      - path: Resources/ko.lproj
+        buildPhase: resources
+      - path: Resources/zh-Hans.lproj
+        buildPhase: resources
       - path: Assets.xcassets
       - path: PrivacyInfo.xcprivacy
         buildPhase: resources

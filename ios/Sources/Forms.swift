@@ -164,7 +164,7 @@ struct WalletForm: View {
         Form {
             Section {
                 HStack(spacing: 12) {
-                    Badge(icon: icon, color: Look.color(color), size: 54)
+                    Badge(icon: icon, color: store.color(color), size: 54)
                     TextField("Name", text: $name)
                         .limit($name, bytes: Limits.itemName)
                         .font(.title3)
@@ -189,7 +189,7 @@ struct WalletForm: View {
                     Text("+ if the wallet has money; − if you owe it, like a credit card or a loan.")
                 }
             }
-            Section("Icon") { IconGrid(selection: $icon, color: Look.color(color)) }
+            Section("Icon") { IconGrid(selection: $icon, color: store.color(color)) }
             Section("Color") { ColorGrid(selection: $color) }
             if editing != nil && !nav.rail {
                 Section {
@@ -218,6 +218,8 @@ struct WalletForm: View {
                 icon = w.icon
                 color = w.color
                 savings = w.savings
+            } else {
+                color = store.existingColor(color)
             }
         }
     }
@@ -282,7 +284,7 @@ struct CategoryForm: View {
                 Section {
                     HStack(spacing: 12) {
                         Circle()
-                            .fill(Look.color(typeColor))
+                            .fill(store.color(typeColor))
                             .frame(width: 54, height: 54)
                         TextField("Name", text: $name)
                             .limit($name, bytes: Limits.itemName)
@@ -340,6 +342,7 @@ struct CategoryForm: View {
                 group = c.group
                 icon = c.icon
             }
+            typeColor = store.existingColor(typeColor)
         }
     }
 
@@ -760,7 +763,7 @@ struct WalletField: View {
                 if let w = store.wallets.first(where: { $0.index == selection }) {
                     HStack(spacing: 8) {
                         if iconAfterName { Text(w.name) }
-                        Badge(icon: w.icon, color: Look.color(w.color), size: 34)
+                        Badge(icon: w.icon, color: store.color(w.color), size: 34)
                         if !iconAfterName { Text(w.name) }
                     }
                 }
@@ -813,7 +816,7 @@ struct WalletChoice: View {
                         dismiss()
                     } label: {
                         HStack(spacing: 12) {
-                            Badge(icon: w.icon, color: Look.color(w.color))
+                            Badge(icon: w.icon, color: store.color(w.color))
                             Text(w.name)
                             Spacer()
                             Text(w.balanceText)
@@ -856,18 +859,21 @@ struct IconGrid: View {
     }
 }
 
+/// The user's colors; a tap picks one. They are added and changed in
+/// Settings, Colors.
 struct ColorGrid: View {
+    @Environment(Store.self) private var store
     @Binding var selection: UInt8
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: IconGrid.size), spacing: 14)], spacing: 14) {
-            ForEach(0..<Look.palette.count, id: \.self) { i in
-                let index = UInt8(i)
+            ForEach(store.colors, id: \.index) { c in
+                let index = c.index
                 Button {
                     selection = index
                 } label: {
                     Circle()
-                        .fill(Look.palette[i])
+                        .fill(Color(hex: c.rgb))
                         .frame(width: IconGrid.size, height: IconGrid.size)
                         .overlay {
                             if selection == index {
@@ -908,6 +914,8 @@ extension BookError {
         case .NotFound: String(localized: "It no longer exists.")
         case .LastWallet: String(localized: "You need at least one wallet.")
         case .LockedCategory: String(localized: "This category can't be archived.")
+        case .ColorInUse: String(localized: "This color is in use. Change the wallets and types that use it first.")
+        case .Full: String(localized: "There's no room for more.")
         }
     }
 }
@@ -995,7 +1003,7 @@ struct FiltersView: View {
                         row(on: filter.wallets.contains(w.index)) {
                             filter.wallets.formSymmetricDifference([w.index])
                         } label: {
-                            Badge(icon: w.icon, color: Look.color(w.color))
+                            Badge(icon: w.icon, color: store.color(w.color))
                             Text(w.name)
                         }
                     }

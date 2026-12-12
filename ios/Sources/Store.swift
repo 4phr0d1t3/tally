@@ -27,6 +27,8 @@ final class Store {
     private(set) var wallets: [WalletInfo] = []
     private(set) var categories: [CategoryInfo] = []
     private(set) var groups: [GroupInfo] = []
+    /// The user's colors, in order.
+    private(set) var colors: [ColorInfo] = []
     private(set) var balanceText = ""
     /// Every wallet added up, and split into money, debt and savings.
     private(set) var totals: Totals?
@@ -44,7 +46,7 @@ final class Store {
         case 0: Color(uiColor: .systemBlue)
         case Self.ownAccent where accentRGB.count == 3:
             Color(red: Double(accentRGB[0]) / 255, green: Double(accentRGB[1]) / 255, blue: Double(accentRGB[2]) / 255)
-        default: Look.color(accentIndex - 1)
+        default: color(accentIndex - 1)
         }
     }
     static let ownAccent: UInt8 = 255
@@ -91,6 +93,7 @@ final class Store {
         wallets = book.wallets()
         categories = book.categories()
         groups = book.groups()
+        colors = book.colors()
         balanceText = book.balanceText()
         totals = book.totals()
         currencyIndex = book.currencyIndex()
@@ -323,7 +326,17 @@ final class Store {
     }
 
     func groupColor(_ index: UInt8) -> Color {
-        Look.color(groups.first { $0.index == index }?.color ?? 0)
+        color(groups.first { $0.index == index }?.color ?? 0)
+    }
+
+    /// The user's color at `index`; gray if it is gone.
+    func color(_ index: UInt8) -> Color {
+        colors.first { $0.index == index }.map { Color(hex: $0.rgb) } ?? Color(.systemGray)
+    }
+
+    /// `index` if it is one of the user's colors, else their first.
+    func existingColor(_ index: UInt8) -> UInt8 {
+        colors.contains { $0.index == index } ? index : colors.first?.index ?? 0
     }
 
     var currency: CurrencyInfo {
