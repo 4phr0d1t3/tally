@@ -278,6 +278,6 @@ extension Defaults {
             // Rust's Vec<u8> arrives in Swift as Data. One per group.
             groupColors: Data([10, 11, 6, 2, 9, 1, 8, 3, 5, 12, 13, 4]),
             startingBalanceName: String(localized: "Starting balance"),
-            colors: defaultColors)
+            colors: Look.defaultColors)
     }
 }
