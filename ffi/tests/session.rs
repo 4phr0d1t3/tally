@@ -3,7 +3,6 @@
 
 use tally_ffi::{
     Book, BookError, Day, DefaultCategory, Defaults, MoveKind, MovementInput, Period, PlanTarget,
-    WeekStart,
 };
 
 fn defaults() -> Defaults {
@@ -142,8 +141,10 @@ fn a_whole_session() {
     t.archive_category(2).unwrap();
     assert_eq!(t.default_category(MoveKind::Expense), Some(0));
 
-    assert_eq!(t.week_start(), WeekStart::Monday);
-    t.set_week_start(WeekStart::Sunday).unwrap();
+    assert_eq!(t.default_wallet(MoveKind::Expense), 0);
+    t.set_default_wallet(MoveKind::Income, card).unwrap();
+    assert_eq!(t.default_wallet(MoveKind::Income), card);
+    assert!(t.set_default_wallet(MoveKind::Expense, 99).is_err());
 
     t.set_currency(2).unwrap();
     assert_eq!(t.format_money(-123_000), "-1.230,00 €");
@@ -153,7 +154,7 @@ fn a_whole_session() {
     let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
     assert_eq!(names(&t), ["Visa", "Cash"]);
     assert_eq!(t.currency_index(), 2);
-    assert_eq!(t.week_start(), WeekStart::Sunday);
+    assert_eq!(t.default_wallet(MoveKind::Income), card);
     // Bank 50,000, the card's -30,000 debt and 20,000 in savings.
     assert_eq!(t.balance(), 40_000);
     assert_eq!(t.totals().all.cents, 40_000);

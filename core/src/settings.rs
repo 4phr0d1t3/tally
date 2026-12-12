@@ -5,16 +5,18 @@
 //! | bytes | field            | type                                  |
 //! |-------|------------------|---------------------------------------|
 //! | 0     | currency         | u8, index into `money::CURRENCIES`    |
-//! | 1     | week start       | u8: 0 Monday, 1 Sunday, 2 Saturday    |
+//! | 1     | unused           | was the week start (weeks start on Monday); old files may hold 1 or 2 |
 //! | 2..4  | expense category | u16, the one new expenses start with  |
 //! | 4..6  | income category  | u16, the one new income starts with   |
 //! | 6     | accent           | u8: 0 the system's, n palette n - 1, 255 the user's own |
 //! | 7..10 | own accent       | red, green, blue                      |
 //! | 10     | insights         | u8: 1 leave out what is out of budgets |
-//! | 11..32 | reserved         | zero                                  |
+//! | 11..13 | expense wallet   | u16, the one new expenses start with  |
+//! | 13..15 | income wallet    | u16, the one new income starts with   |
+//! | 15..32 | reserved         | zero                                  |
 //!
-//! These were reserved bytes before, so older files read as Monday,
-//! category 0 ("Other") for both, and the system's accent.
+//! These were reserved bytes before, so older files read as category 0
+//! ("Other") and wallet 0 for both, and the system's accent.
 
 use std::io;
 use std::path::Path;
@@ -32,12 +34,13 @@ pub struct Settings {
 }
 
 const CURRENCY: usize = 0;
-const WEEK_START: usize = 1;
 const EXPENSE_CATEGORY: usize = 2;
 const INCOME_CATEGORY: usize = 4;
 const ACCENT: usize = 6;
 const ACCENT_RGB: usize = 7;
 const INSIGHTS: usize = 10;
+const EXPENSE_WALLET: usize = 11;
+const INCOME_WALLET: usize = 13;
 /// `accent` for the user's own color.
 pub const OWN_ACCENT: u8 = 255;
 
@@ -70,18 +73,6 @@ impl Settings {
         self.set(CURRENCY, index)
     }
 
-    /// 0 Monday, 1 Sunday, 2 Saturday.
-    #[must_use]
-    pub fn week_start(&self) -> u8 {
-        self.slot[WEEK_START]
-    }
-
-    /// # Errors
-    /// I/O failures; on error nothing changes in memory.
-    pub fn set_week_start(&mut self, value: u8) -> io::Result<()> {
-        self.set(WEEK_START, value)
-    }
-
     /// The category new movements start with: of income if `income`,
     /// else of expenses.
     #[must_use]
@@ -103,6 +94,29 @@ impl Settings {
             EXPENSE_CATEGORY
         };
         self.write(at, &category.to_le_bytes())
+    }
+
+    /// The wallet new movements start with: of income if `income`, else
+    /// of expenses.
+    #[must_use]
+    pub fn default_wallet(&self, income: bool) -> u16 {
+        let at = if income {
+            INCOME_WALLET
+        } else {
+            EXPENSE_WALLET
+        };
+        u16::from_le_bytes([self.slot[at], self.slot[at + 1]])
+    }
+
+    /// # Errors
+    /// I/O failures; on error nothing changes in memory.
+    pub fn set_default_wallet(&mut self, income: bool, wallet: u16) -> io::Result<()> {
+        let at = if income {
+            INCOME_WALLET
+        } else {
+            EXPENSE_WALLET
+        };
+        self.write(at, &wallet.to_le_bytes())
     }
 
     /// The app's accent color: 0 the system's, `n` the palette's `n - 1`.
@@ -172,13 +186,15 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.tly");
         let mut s = Settings::open(&path).unwrap();
-        assert_eq!((s.currency_index(), s.week_start()), (0, 0));
+        assert_eq!(s.currency_index(), 0);
+        assert_eq!((s.default_wallet(false), s.default_wallet(true)), (0, 0));
         assert_eq!(
             (s.default_category(false), s.default_category(true)),
             (0, 0)
         );
         s.set_currency(2).unwrap();
-        s.set_week_start(1).unwrap();
+        s.set_default_wallet(false, 3).unwrap();
+        s.set_default_wallet(true, 1).unwrap();
         s.set_default_category(false, 300).unwrap();
         s.set_default_category(true, 7).unwrap();
         s.set_accent(5).unwrap();
@@ -189,7 +205,7 @@ mod tests {
         let s = Settings::open(&path).unwrap();
         assert_eq!((s.accent(), s.accent_rgb()), (OWN_ACCENT, [10, 20, 30]));
         assert_eq!(s.currency_index(), 2);
-        assert_eq!((s.currency_index(), s.week_start()), (2, 1));
+        assert_eq!((s.default_wallet(false), s.default_wallet(true)), (3, 1));
         assert_eq!(
             (s.default_category(false), s.default_category(true)),
             (300, 7)

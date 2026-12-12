@@ -482,6 +482,16 @@
         }
       }
     },
+    "Default wallet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartera por defecto"
+          }
+        }
+      }
+    },
     "Delete": {
       "localizations": {
         "es": {
@@ -1172,12 +1182,12 @@
         }
       }
     },
-    "New movements start with it.": {
+    "New movements start with them.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los movimientos nuevos empiezan con ella."
+            "value": "Los movimientos nuevos empiezan con ellas."
           }
         }
       }
@@ -1988,16 +1998,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Semana"
-          }
-        }
-      }
-    },
-    "Week starts on": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La semana empieza el"
           }
         }
       }

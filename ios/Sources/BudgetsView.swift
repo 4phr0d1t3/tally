@@ -95,11 +95,6 @@ struct BudgetsView: View {
             .toolbar(nav.rail ? .hidden : .visible, for: .navigationBar)
             .toolbar {
                 if !nav.rail {
-                    ToolbarItemGroup(placement: .principal) {
-                        Button("Previous", systemImage: "chevron.left") { store.shiftBudget(-1) }
-                        BudgetMonth()
-                        Button("Next", systemImage: "chevron.right") { store.shiftBudget(1) }
-                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(
                             "Edit budget",
@@ -110,14 +105,7 @@ struct BudgetsView: View {
                     }
                 }
             }
-            .topBar {
-                if nav.rail {
-                    MonthCapsule()
-                        .listEdges()
-                        .padding(.top, 16)
-                        .padding(.bottom, 8)
-                }
-            }
+            .topBar { MonthCapsule().overListPadding() }
         }
     }
 

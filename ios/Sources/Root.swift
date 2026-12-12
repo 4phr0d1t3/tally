@@ -159,7 +159,10 @@ struct RootView: View {
             // does not stutter the rail; not if the user came back already.
             Task {
                 try? await Task.sleep(for: .milliseconds(500))
-                if nav.tab != left { nav.builds[left, default: 0] += 1 }
+                if nav.tab != left {
+                    nav.builds[left, default: 0] += 1
+                    if left == .settings { nav.settingsPath = [] }
+                }
             }
         }
         // Read here, where a change of color redraws the screen.

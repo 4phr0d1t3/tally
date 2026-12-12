@@ -12,7 +12,7 @@ use crate::dates::{from_day, local_date, now, timestamp_on, to_day, today};
 use crate::error::{BookError, Result};
 use crate::model::{
     CategoryInfo, CurrencyInfo, Day, DayGroup, Defaults, GroupInfo, Money, MoveKind, Movement,
-    MovementInput, Totals, WalletInfo, WeekStart, move_kind,
+    MovementInput, Totals, WalletInfo, move_kind,
 };
 use crate::period::{self, Period};
 
@@ -226,6 +226,26 @@ impl Book {
         )
     }
 
+    /// The wallet new movements of `kind` start with: one that is not
+    /// archived, or the first that is. Transfers start from the expenses'.
+    pub fn default_wallet(&self, kind: MoveKind) -> u16 {
+        let s = self.lock();
+        let w = s.settings.default_wallet(kind == MoveKind::Income);
+        if s.wallets.get(w).is_some_and(|item| !item.is_archived()) {
+            return w;
+        }
+        s.wallets.active().next().map_or(0, |(i, _)| i)
+    }
+
+    /// # Errors
+    /// `NotFound` for an unknown wallet, or I/O failures.
+    pub fn set_default_wallet(&self, kind: MoveKind, wallet: u16) -> Result<()> {
+        let mut s = self.lock();
+        s.wallets.get(wallet).ok_or(BookError::NotFound)?;
+        Ok(s.settings
+            .set_default_wallet(kind == MoveKind::Income, wallet)?)
+    }
+
     /// # Errors
     /// `NotFound` for an unknown category or a transfer, or I/O failures.
     pub fn set_default_category(&self, kind: MoveKind, category: u16) -> Result<()> {
@@ -262,16 +282,6 @@ impl Book {
     /// I/O failures.
     pub fn set_accent(&self, accent: u8) -> Result<()> {
         Ok(self.lock().settings.set_accent(accent)?)
-    }
-
-    pub fn week_start(&self) -> WeekStart {
-        WeekStart::from_u8(self.lock().settings.week_start())
-    }
-
-    /// # Errors
-    /// I/O failures.
-    pub fn set_week_start(&self, start: WeekStart) -> Result<()> {
-        Ok(self.lock().settings.set_week_start(start.to_u8())?)
     }
 
     /// Categories that are not archived, by group ("Other" last), then in
@@ -571,8 +581,10 @@ impl State {
         Ok(())
     }
 
+    /// Weeks always start on Monday.
+    #[allow(clippy::unused_self)] // Kept as a method: every period asks the state.
     pub(crate) fn week_start(&self) -> chrono::Weekday {
-        WeekStart::from_u8(self.settings.week_start()).weekday()
+        chrono::Weekday::Mon
     }
 
     fn record(&self, index: u64) -> Result<Record> {

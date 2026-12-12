@@ -92,24 +92,10 @@ struct InsightsView: View {
             .toolbar(nav.rail ? .hidden : .visible, for: .navigationBar)
             .toolbar {
                 if !nav.rail {
-                    ToolbarItemGroup(placement: .principal) {
-                        Button("Previous", systemImage: "chevron.left") { store.shift(-1) }
-                            .disabled(!store.canShift)
-                        PeriodMenu()
-                        Button("Next", systemImage: "chevron.right") { store.shift(1) }
-                            .disabled(!store.canShift)
-                    }
                     ToolbarItem(placement: .topBarTrailing) { InsightsLayoutButton() }
                 }
             }
-            .topBar {
-                if nav.rail {
-                    PeriodCapsule()
-                        .listEdges()
-                        .padding(.top, 16)
-                        .padding(.bottom, 8)
-                }
-            }
+            .topBar { PeriodCapsule().overListPadding() }
         }
     }
 
@@ -532,14 +518,8 @@ private struct SpendingCalendar: View {
     @Environment(Store.self) private var store
     let days: [DaySpend]
 
-    /// 1 Sunday ... 7 Saturday, from the user's week start.
-    private var firstWeekday: Int {
-        switch store.weekStart {
-        case .monday: 2
-        case .sunday: 1
-        case .saturday: 7
-        }
-    }
+    /// Weeks start on Monday (2, as `Calendar` counts from Sunday).
+    private let firstWeekday = 2
 
     var body: some View {
         if let first = days.first {

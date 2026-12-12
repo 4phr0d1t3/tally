@@ -14,11 +14,6 @@ struct SettingsView: View {
         return "Tally \(short) (\(build))"
     }()
 
-    /// The name of a weekday, 1 being Sunday as in `Calendar`.
-    private static func day(_ weekday: Int) -> String {
-        Calendar.current.standaloneWeekdaySymbols[weekday - 1].localizedCapitalized
-    }
-
     var body: some View {
         @Bindable var nav = nav
         NavigationStack(path: $nav.settingsPath) {
@@ -29,13 +24,6 @@ struct SettingsView: View {
                         Text(verbatim: "\(c.code)  \((c.prefix + c.suffix).trimmingCharacters(in: .whitespaces))")
                             .tag(UInt8(i))
                     }
-                }
-                .tint(.primary)
-                Picker("Week starts on", selection: Binding(get: { store.weekStart }, set: { store.setWeekStart($0) })) {
-                    // The system's names for the days, in the user's language.
-                    Text(Self.day(2)).tag(WeekStart.monday)
-                    Text(Self.day(1)).tag(WeekStart.sunday)
-                    Text(Self.day(7)).tag(WeekStart.saturday)
                 }
                 .tint(.primary)
                 NavigationLink(value: Page.appColor) {
@@ -59,8 +47,23 @@ struct SettingsView: View {
                             set: { store.setDefaultCategory(.income, $0) }))
                 } header: {
                     Text("Default category")
+                }
+                Section {
+                    WalletField(
+                        title: "Expense", iconAfterName: true,
+                        selection: Binding(
+                            get: { store.defaultExpenseWallet },
+                            set: { store.setDefaultWallet(.expense, $0) }))
+                    .fullSeparator()
+                    WalletField(
+                        title: "Income", iconAfterName: true,
+                        selection: Binding(
+                            get: { store.defaultIncomeWallet },
+                            set: { store.setDefaultWallet(.income, $0) }))
+                } header: {
+                    Text("Default wallet")
                 } footer: {
-                    Text("New movements start with it.")
+                    Text("New movements start with them.")
                 }
                 Section {
                     // Types are edited from their header in Categories.
@@ -192,8 +195,8 @@ struct TypeHeader: View {
 }
 
 extension View {
-    /// Search and **+** (if `add`) as buttons of the navigation bar, **+**
-    /// on the right. On iPhone Duo they are round buttons of our own in the
+    /// Search under the title and **+** (if `add`) on the right of the
+    /// navigation bar. On iPhone Duo they are round buttons of our own in the
     /// right column, under back (the system's search there opened into a
     /// panel over the list), and search opens a field over the list.
     /// `overList` keeps the field over the list instead, always (pages of
@@ -237,28 +240,9 @@ private struct SearchThenAdd: ViewModifier {
                     focused = on
                     if !on { text = "" }
                 }
-        } else if overList {
-            content
-                .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
-                .toolbar {
-                    if let add {
-                        ToolbarItem(placement: .primaryAction) {
-                            Button("Add", systemImage: "plus", action: add)
-                        }
-                    }
-                }
-        } else if #available(iOS 26, *) {
-            content
-                .searchable(text: $text)
-                .toolbar {
-                    DefaultToolbarItem(kind: .search, placement: .topBarTrailing)
-                    if let add {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Add", systemImage: "plus", action: add)
-                        }
-                    }
-                }
         } else {
+            // The field always under the title: on iOS 26 the search as a
+            // button of the bar left these pages without their bar in sheets.
             content
                 .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
                 .toolbar {

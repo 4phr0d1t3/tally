@@ -30,6 +30,8 @@ struct MovementForm: View {
     /// Picked by hand: changing the kind no longer swaps it for that kind's
     /// default.
     @State private var categoryPicked = false
+    /// The same for the wallet.
+    @State private var walletPicked = false
     @FocusState private var focus: FormField?
 
     var body: some View {
@@ -44,7 +46,7 @@ struct MovementForm: View {
             Section {
                 IconSwitch(kind: $kind)
                 if kind == .transfer {
-                    WalletField(title: "From", selection: $from)
+                    WalletField(title: "From", selection: pickedWallet)
                         .fullSeparator()
                     WalletField(title: "To", selection: $to)
                         .fullSeparator()
@@ -55,7 +57,7 @@ struct MovementForm: View {
                             get: { category },
                             set: { category = $0; categoryPicked = true }))
                     .fullSeparator()
-                    WalletField(title: "Wallet", selection: $from)
+                    WalletField(title: "Wallet", selection: pickedWallet)
                         .fullSeparator()
                 }
                 DatePicker("Date", selection: $date, displayedComponents: .date)
@@ -84,14 +86,21 @@ struct MovementForm: View {
             if editing == nil && !categoryPicked, let c = store.book.defaultCategory(kind: new) {
                 category = c
             }
+            if editing == nil && !walletPicked {
+                from = store.book.defaultWallet(kind: new)
+            }
         }
+    }
+
+    private var pickedWallet: Binding<UInt16> {
+        Binding(get: { from }, set: { from = $0; walletPicked = true })
     }
 
     private func load() {
         guard !loaded else { return }
         loaded = true
-        from = store.wallets.first?.index ?? 0
-        to = store.wallets.dropFirst().first?.index ?? from
+        from = store.book.defaultWallet(kind: kind)
+        to = store.wallets.first(where: { $0.index != from })?.index ?? from
         if let index = editing, let m = try? store.book.movementInput(index: index) {
             kind = m.kind
             cents = m.amountCents
@@ -739,6 +748,8 @@ struct CategoryChoice: View {
 struct WalletField: View {
     @Environment(Store.self) private var store
     let title: LocalizedStringKey
+    /// The icon right of the name, as `CategoryField` does.
+    var iconAfterName = false
     @Binding var selection: UInt16
 
     var body: some View {
@@ -748,8 +759,9 @@ struct WalletField: View {
             LabeledContent(title) {
                 if let w = store.wallets.first(where: { $0.index == selection }) {
                     HStack(spacing: 8) {
+                        if iconAfterName { Text(w.name) }
                         Badge(icon: w.icon, color: Look.color(w.color), size: 34)
-                        Text(w.name)
+                        if !iconAfterName { Text(w.name) }
                     }
                 }
             }

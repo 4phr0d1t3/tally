@@ -31,7 +31,6 @@ final class Store {
     /// Every wallet added up, and split into money, debt and savings.
     private(set) var totals: Totals?
     private(set) var currencyIndex: UInt8 = 0
-    private(set) var weekStart: WeekStart = .monday
     /// The app's color for what is chosen or on: 0 the system's, `n` the
     /// palette's `n - 1`.
     private(set) var accentIndex: UInt8 = 0
@@ -56,6 +55,9 @@ final class Store {
     /// The categories new expenses and new income start with.
     private(set) var defaultExpense: UInt16 = 0
     private(set) var defaultIncome: UInt16 = 0
+    /// The wallets new expenses and income start with.
+    private(set) var defaultExpenseWallet: UInt16 = 0
+    private(set) var defaultIncomeWallet: UInt16 = 0
     let currencies: [CurrencyInfo]
 
     /// The budget around a month, and whether its edit mode is on.
@@ -92,11 +94,12 @@ final class Store {
         balanceText = book.balanceText()
         totals = book.totals()
         currencyIndex = book.currencyIndex()
-        weekStart = book.weekStart()
         accentIndex = book.accent()
         accentRGB = book.accentRgb()
         defaultExpense = book.defaultCategory(kind: .expense) ?? 0
         defaultIncome = book.defaultCategory(kind: .income) ?? 0
+        defaultExpenseWallet = book.defaultWallet(kind: .expense)
+        defaultIncomeWallet = book.defaultWallet(kind: .income)
         if searching {
             everything = book.days(period: .all, anchor: anchor)
         }
@@ -274,9 +277,8 @@ final class Store {
         reload()
     }
 
-    func setWeekStart(_ start: WeekStart) {
-        try? book.setWeekStart(start: start)
-        reload()
+    func setDefaultWallet(_ kind: MoveKind, _ wallet: UInt16) {
+        run { try $0.setDefaultWallet(kind: kind, wallet: wallet) }
     }
 
     /// Puts the wallets in their new order after a drag in the list.

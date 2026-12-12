@@ -5,9 +5,9 @@ import UIKit
 /// swipe sideways to go to the next or the previous period.
 ///
 /// The magnifier searches every movement, the filter button keeps only some.
-/// With the Duo's rail, both are in the rail and the period is a capsule
-/// over the list; without it, everything goes in the system's navigation
-/// bar, which shares the status bar's row on wide screens.
+/// The period is a capsule over the list. With the Duo's rail, search and
+/// filters are in the rail; without it, in the system's navigation bar (its
+/// middle is too narrow for the period: iOS hid all but the first arrow).
 struct MovementsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
@@ -55,14 +55,6 @@ struct MovementsView: View {
             .toolbar(nav.rail ? .hidden : .visible, for: .navigationBar)
             .toolbar {
                 if !nav.rail && !store.searching {
-                    // One capsule: the system groups a group's items.
-                    ToolbarItemGroup(placement: .principal) {
-                        Button("Previous", systemImage: "chevron.left") { store.shift(-1) }
-                            .disabled(!store.canShift)
-                        PeriodMenu()
-                        Button("Next", systemImage: "chevron.right") { store.shift(1) }
-                            .disabled(!store.canShift)
-                    }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         Button("Search", systemImage: "magnifyingglass") { store.startSearch() }
                         FilterToolbarButton()
@@ -70,18 +62,13 @@ struct MovementsView: View {
                     }
                 }
                 if !nav.rail && store.searching {
-                    ToolbarItem(placement: .principal) {
-                        SearchField(focus: $searchFocused)
-                    }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         FilterToolbarButton()
                         Button("Close search", systemImage: "xmark") { closeMovementSearch(store) }
                     }
                 }
             }
-            .topBar {
-                if nav.rail { PeriodBar(searchFocus: $searchFocused) }
-            }
+            .topBar { PeriodBar(searchFocus: $searchFocused) }
             .onChange(of: store.searching) { _, on in searchFocused = on }
         }
     }
@@ -137,10 +124,7 @@ struct PeriodBar: View {
                 PeriodCapsule()
             }
         }
-        .listEdges()
-        // Room under the screen's top edge.
-        .padding(.top, 16)
-        .padding(.bottom, 8)
+        .overListPadding()
     }
 }
 
@@ -267,6 +251,13 @@ extension View {
         modifier(ListEdges())
     }
 
+    /// A capsule over a page's list: room under the screen's top edge on
+    /// the Duo, where the page has no navigation bar; less under the bar
+    /// elsewhere.
+    func overListPadding() -> some View {
+        modifier(OverListPadding())
+    }
+
     /// A bar over the top of a scrolling page. On iOS 26 the content fades
     /// under it as under the system's bars.
     @ViewBuilder
@@ -374,5 +365,16 @@ private struct ListEdges: ViewModifier {
         content
             .padding(.leading, nav.railOnLeft ? 0 : 20)
             .padding(.trailing, nav.rail && !nav.railOnLeft ? 0 : 20)
+    }
+}
+
+private struct OverListPadding: ViewModifier {
+    @Environment(Nav.self) private var nav
+
+    func body(content: Content) -> some View {
+        content
+            .listEdges()
+            .padding(.top, nav.rail ? 16 : 4)
+            .padding(.bottom, 8)
     }
 }
