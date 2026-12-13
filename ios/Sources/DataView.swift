@@ -67,7 +67,8 @@ struct DataPage: View {
     private func backUp() {
         do {
             let data = try store.book.backup()
-            export = ExportFile(data: data, type: .tallyBackup, name: "Tally \(Self.today(store))")
+            // "2026-12-13.tally": the extension comes from the type.
+            export = ExportFile(data: data, type: .tallyBackup, name: Self.today(store))
         } catch let e as BookError {
             error = e.message
         } catch {
@@ -93,7 +94,7 @@ struct DataPage: View {
 
     private func exportCSV() {
         let text = MovementsCSV(store: store).text
-        export = ExportFile(data: Data(text.utf8), type: .commaSeparatedText, name: "Tally \(Self.today(store))")
+        export = ExportFile(data: Data(text.utf8), type: .commaSeparatedText, name: Self.today(store))
     }
 
     /// "2026-12-12", for file names.
@@ -102,9 +103,12 @@ struct DataPage: View {
     }
 }
 
-/// What a file dialog saves: its bytes, type and name.
+/// What a file dialog saves: its bytes, type and name. The dialog only
+/// writes the types listed here, and takes the file's extension from them:
+/// with just `.data` the files came out with none.
 struct ExportFile: FileDocument {
-    static var readableContentTypes: [UTType] { [.data] }
+    static var readableContentTypes: [UTType] { [.tallyBackup, .commaSeparatedText] }
+    static var writableContentTypes: [UTType] { [.tallyBackup, .commaSeparatedText] }
     let data: Data
     var type: UTType = .data
     var name = ""
