@@ -506,3 +506,43 @@ fn colors_in_use_stay() {
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn backup_and_restore() {
+    let dir = std::env::temp_dir().join(format!("tally-backup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    let today = t.today();
+    t.add_movement(input(MoveKind::Expense, 1_500, today))
+        .unwrap();
+    t.set_currency(2).unwrap();
+    t.set_locked(true).unwrap();
+    let saved = t.backup().unwrap();
+
+    // Changes after the backup go away with the restore.
+    t.add_movement(input(MoveKind::Income, 9_000, today))
+        .unwrap();
+    t.add_wallet("Visa".into(), 1, 2, false, 0).unwrap();
+    t.set_currency(0).unwrap();
+    t.set_locked(false).unwrap();
+
+    // Anything else is refused and changes nothing.
+    assert_eq!(t.restore(b"nope".to_vec()), Err(BookError::InvalidBackup));
+    let mut cut = saved.clone();
+    cut.pop();
+    assert_eq!(t.restore(cut), Err(BookError::InvalidBackup));
+    assert_eq!(t.wallets().len(), 2);
+
+    t.restore(saved).unwrap();
+    assert_eq!(t.balance(), -1_500);
+    assert_eq!(t.wallets().len(), 1);
+    assert_eq!(t.currency_index(), 2);
+    assert!(t.locked());
+    // And it is what is on disk.
+    drop(t);
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    assert_eq!(t.balance(), -1_500);
+    assert!(!dir.join("restoring").exists());
+    drop(t);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

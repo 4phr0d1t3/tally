@@ -23,6 +23,8 @@ pub enum BookError {
     ColorInUse,
     /// No room for more colors.
     Full,
+    /// Not a Tally backup, or one from a newer version.
+    InvalidBackup,
 }
 
 impl std::fmt::Display for BookError {
@@ -37,6 +39,7 @@ impl std::fmt::Display for BookError {
             Self::LockedCategory => f.write_str("this category cannot be archived"),
             Self::ColorInUse => f.write_str("the color is in use"),
             Self::Full => f.write_str("no room for more"),
+            Self::InvalidBackup => f.write_str("not a Tally backup"),
         }
     }
 }

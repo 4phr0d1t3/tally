@@ -1,6 +1,7 @@
 //! Tally core: data model and local storage. No UI and no runtime dependencies,
 //! so it can be reused with any interface or platform.
 
+pub mod backup;
 pub mod budget;
 pub mod catalog;
 pub mod ledger;

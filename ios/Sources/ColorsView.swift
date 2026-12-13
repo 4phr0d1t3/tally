@@ -70,78 +70,63 @@ struct ColorsPage: View {
     }
 }
 
-/// The system's color picker for one of the user's colors (`nil` adds
-/// one). What was picked is saved when the sheet goes away; nothing if
-/// nothing was picked.
+/// One of the user's colors (`nil` adds one), as a form like the others:
+/// a preview and Apple's `ColorPicker`, which opens the system's picker
+/// (grid, spectrum, sliders) the way iOS presents it. Saved only with Save.
 struct ColorSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     let index: UInt8?
-    @State private var picked: UInt32?
+    @State private var rgb: UInt32 = 0x5E9FF0
+    @State private var loaded = false
+    @State private var error: String?
 
     var body: some View {
-        SystemColorPicker(initial: initial, picked: $picked, done: { dismiss() })
-            .onDisappear(perform: save)
-    }
-
-    private var initial: UInt32 {
-        index.flatMap { i in store.colors.first { $0.index == i }?.rgb } ?? 0x5E9FF0
+        Form {
+            Section {
+                Circle()
+                    .fill(Color(hex: rgb))
+                    .frame(width: 96, height: 96)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .accessibilityHidden(true)
+                ColorPicker(
+                    "Color",
+                    selection: Binding(get: { Color(hex: rgb) }, set: { rgb = Self.rgb($0) }),
+                    supportsOpacity: false)
+            }
+        }
+        .navigationTitle("Color")
+        .navigationBarTitleDisplayMode(.inline)
+        .formControls(
+            cancel: { dismiss() }, save: save, remove: nil,
+            keyboard: false, hideKeyboard: {})
+        .errorAlert($error)
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            if let index, let c = store.colors.first(where: { $0.index == index }) {
+                rgb = c.rgb
+            }
+        }
     }
 
     private func save() {
-        guard let rgb = picked else { return }
-        if let index {
-            store.run { try $0.updateColor(index: index, rgb: rgb) }
-        } else {
-            store.run { _ = try $0.addColor(rgb: rgb) }
+        error = store.run { book in
+            if let index {
+                try book.updateColor(index: index, rgb: rgb)
+            } else {
+                _ = try book.addColor(rgb: rgb)
+            }
         }
-    }
-}
-
-/// Apple's `UIColorPickerViewController`: grid, spectrum, sliders and hex.
-private struct SystemColorPicker: UIViewControllerRepresentable {
-    let initial: UInt32
-    @Binding var picked: UInt32?
-    let done: () -> Void
-
-    func makeUIViewController(context: Context) -> UIColorPickerViewController {
-        let picker = UIColorPickerViewController()
-        picker.supportsAlpha = false
-        picker.selectedColor = UIColor(Color(hex: initial))
-        picker.delegate = context.coordinator
-        return picker
+        if error == nil { dismiss() }
     }
 
-    func updateUIViewController(_ picker: UIColorPickerViewController, context: Context) {
-        context.coordinator.parent = self
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
-
-    final class Coordinator: NSObject, UIColorPickerViewControllerDelegate {
-        var parent: SystemColorPicker
-
-        init(parent: SystemColorPicker) {
-            self.parent = parent
-        }
-
-        func colorPickerViewController(
-            _ picker: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool
-        ) {
-            parent.picked = Self.rgb(color)
-        }
-
-        /// Its close button: the sheet goes, and what was picked is saved.
-        func colorPickerViewControllerDidFinish(_ picker: UIColorPickerViewController) {
-            parent.done()
-        }
-
-        /// 0xRRGGBB, in sRGB (wider colors are brought into it).
-        private static func rgb(_ color: UIColor) -> UInt32 {
-            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            color.getRed(&r, green: &g, blue: &b, alpha: &a)
-            func byte(_ v: CGFloat) -> UInt32 { UInt32((min(max(v, 0), 1) * 255).rounded()) }
-            return byte(r) << 16 | byte(g) << 8 | byte(b)
-        }
+    /// 0xRRGGBB, in sRGB (wider colors are brought into it).
+    private static func rgb(_ color: Color) -> UInt32 {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        func byte(_ v: CGFloat) -> UInt32 { UInt32((min(max(v, 0), 1) * 255).rounded()) }
+        return byte(r) << 16 | byte(g) << 8 | byte(b)
     }
 }

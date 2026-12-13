@@ -916,6 +916,7 @@ extension BookError {
         case .LockedCategory: String(localized: "This category can't be archived.")
         case .ColorInUse: String(localized: "This color is in use. Change the wallets and types that use it first.")
         case .Full: String(localized: "There's no room for more.")
+        case .InvalidBackup: String(localized: "This file isn't a Tally backup, or it's from a newer version of the app.")
         }
     }
 }

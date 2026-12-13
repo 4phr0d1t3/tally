@@ -51,6 +51,30 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- The lock in Settings. Translated in each InfoPlist.strings. -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>Tally uses Face ID to keep your finances private.</string>
+	<!-- Backups: one file, .tally (DataView.swift). -->
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>io.github.4phr0d1t3.tally.backup</string>
+			<key>UTTypeDescription</key>
+			<string>Tally backup</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tally</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 	<!-- Everything stays on the device; no encryption to declare. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>

@@ -1,6 +1,6 @@
 //! The user's data, open: what each screen asks for and every change.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chrono::NaiveDate;
@@ -20,7 +20,23 @@ use crate::period::{self, Period};
 #[derive(uniffi::Object)]
 pub struct Book {
     state: Mutex<State>,
+    /// The app's folder, and what a new one starts with: to open it again
+    /// after a restore.
+    pub(crate) dir: PathBuf,
+    pub(crate) defaults: Defaults,
 }
+
+/// Every file of the app's folder.
+pub(crate) const FILES: [&str; 8] = [
+    "ledger.tly",
+    "wallets.tly",
+    "categories.tly",
+    "groups.tly",
+    "names.tly",
+    "settings.tly",
+    "budgets.tly",
+    "colors.tly",
+];
 
 pub(crate) struct State {
     pub(crate) ledger: Ledger,
@@ -43,55 +59,12 @@ impl Book {
     /// I/O failures, or files that are not Book files of this version.
     #[uniffi::constructor]
     pub fn open(dir: String, defaults: Defaults) -> Result<Arc<Self>> {
-        let dir = Path::new(&dir);
-        std::fs::create_dir_all(dir)?;
-
-        let mut wallets = Catalog::wallets(dir.join("wallets.tly"))?;
-        let default_wallet =
-            Item::new(&defaults.wallet_name).with_look(defaults.wallet_icon, defaults.wallet_color);
-        // Movements made before wallets existed point to wallet 0.
-        if wallets.all().is_empty() {
-            wallets.add(default_wallet)?;
-        }
-
-        let mut categories = Catalog::categories(dir.join("categories.tly"))?;
-        if categories.all().is_empty() {
-            let items: Vec<Item> = defaults
-                .categories
-                .iter()
-                .map(|c| {
-                    Item::new(&c.name)
-                        .with_group_index(c.group)
-                        .with_look(c.icon, 0)
-                })
-                .collect();
-            categories.add_all(&items)?;
-        }
-
-        let group_defaults: Vec<Item> = defaults
-            .group_colors
-            .iter()
-            .map(|&color| Item::new("").with_look(0, color))
-            .collect();
-        let groups = Catalog::groups(dir.join("groups.tly"), &group_defaults)?;
-
-        let mut state = State {
-            ledger: Ledger::open(dir.join("ledger.tly"))?,
-            wallets,
-            categories,
-            groups,
-            names: Names::open(dir.join("names.tly"))?,
-            settings: Settings::open(dir.join("settings.tly"))?,
-            budgets: Budgets::open(dir.join("budgets.tly"))?,
-            palette: Palette::open(
-                dir.join("colors.tly"),
-                &crate::colors::rgb_list(&defaults.colors),
-            )?,
-            starting_balance_name: defaults.starting_balance_name,
-        };
-        state.mark_starting_balances()?;
+        let dir = PathBuf::from(dir);
+        let state = State::open(&dir, &defaults)?;
         Ok(Arc::new(Self {
             state: Mutex::new(state),
+            dir,
+            defaults,
         }))
     }
 
@@ -560,6 +533,57 @@ impl Book {
 }
 
 impl State {
+    /// Opens every file in `dir`, creating what is missing with `defaults`.
+    pub(crate) fn open(dir: &Path, defaults: &Defaults) -> Result<Self> {
+        std::fs::create_dir_all(dir)?;
+
+        let mut wallets = Catalog::wallets(dir.join("wallets.tly"))?;
+        let default_wallet =
+            Item::new(&defaults.wallet_name).with_look(defaults.wallet_icon, defaults.wallet_color);
+        // Movements made before wallets existed point to wallet 0.
+        if wallets.all().is_empty() {
+            wallets.add(default_wallet)?;
+        }
+
+        let mut categories = Catalog::categories(dir.join("categories.tly"))?;
+        if categories.all().is_empty() {
+            let items: Vec<Item> = defaults
+                .categories
+                .iter()
+                .map(|c| {
+                    Item::new(&c.name)
+                        .with_group_index(c.group)
+                        .with_look(c.icon, 0)
+                })
+                .collect();
+            categories.add_all(&items)?;
+        }
+
+        let group_defaults: Vec<Item> = defaults
+            .group_colors
+            .iter()
+            .map(|&color| Item::new("").with_look(0, color))
+            .collect();
+        let groups = Catalog::groups(dir.join("groups.tly"), &group_defaults)?;
+
+        let mut state = State {
+            ledger: Ledger::open(dir.join("ledger.tly"))?,
+            wallets,
+            categories,
+            groups,
+            names: Names::open(dir.join("names.tly"))?,
+            settings: Settings::open(dir.join("settings.tly"))?,
+            budgets: Budgets::open(dir.join("budgets.tly"))?,
+            palette: Palette::open(
+                dir.join("colors.tly"),
+                &crate::colors::rgb_list(&defaults.colors),
+            )?,
+            starting_balance_name: defaults.starting_balance_name.clone(),
+        };
+        state.mark_starting_balances()?;
+        Ok(state)
+    }
+
     /// Starting balances written before they were marked: named as the
     /// app names them, not transfers. Marks them, once, and takes their
     /// category away (editing one used to give it "Other").

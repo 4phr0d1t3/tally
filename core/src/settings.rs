@@ -13,7 +13,8 @@
 //! | 10     | insights         | u8: 1 leave out what is out of budgets |
 //! | 11..13 | expense wallet   | u16, the one new expenses start with  |
 //! | 13..15 | income wallet    | u16, the one new income starts with   |
-//! | 15..32 | reserved         | zero                                  |
+//! | 15     | lock             | u8: 1 asks for Face ID, Touch ID or the passcode on opening |
+//! | 16..32 | reserved         | zero                                  |
 //!
 //! These were reserved bytes before, so older files read as category 0
 //! ("Other") and wallet 0 for both, and the system's accent.
@@ -41,6 +42,7 @@ const ACCENT_RGB: usize = 7;
 const INSIGHTS: usize = 10;
 const EXPENSE_WALLET: usize = 11;
 const INCOME_WALLET: usize = 13;
+const LOCK: usize = 15;
 /// `accent` for the user's own color.
 pub const OWN_ACCENT: u8 = 255;
 
@@ -161,6 +163,19 @@ impl Settings {
         self.set(INSIGHTS, u8::from(skip))
     }
 
+    /// Whether the app asks for Face ID, Touch ID or the passcode when it
+    /// opens.
+    #[must_use]
+    pub fn locked(&self) -> bool {
+        self.slot[LOCK] == 1
+    }
+
+    /// # Errors
+    /// I/O failures; on error nothing changes in memory.
+    pub fn set_locked(&mut self, locked: bool) -> io::Result<()> {
+        self.set(LOCK, u8::from(locked))
+    }
+
     fn set(&mut self, byte: usize, value: u8) -> io::Result<()> {
         self.write(byte, &[value])
     }
@@ -198,7 +213,10 @@ mod tests {
         s.set_default_category(false, 300).unwrap();
         s.set_default_category(true, 7).unwrap();
         s.set_accent(5).unwrap();
+        assert!(!s.locked());
+        s.set_locked(true).unwrap();
         let s = Settings::open(&path).unwrap();
+        assert!(s.locked());
         assert_eq!(s.accent(), 5);
         let mut s = s;
         s.set_accent_rgb([10, 20, 30]).unwrap();

@@ -7,6 +7,8 @@ struct SettingsView: View {
     @Environment(Nav.self) private var nav
     /// Whose defaults show: expenses' or income's.
     @State private var defaultsKind = MoveKind.expense
+    /// The lock was turned on, but the iPhone has no passcode.
+    @State private var noPasscode = false
 
     /// "Tally 0.1.0 (42)": the build number is the workflow's run.
     private static let version: String = {
@@ -75,9 +77,29 @@ struct SettingsView: View {
                     // Types are edited from their header in Categories.
                     NavigationLink("Categories", value: Page.categories)
                     NavigationLink("Reminders", value: Page.reminders)
+                }
+                Section {
+                    Toggle(
+                        LockCover.title,
+                        isOn: Binding(
+                            get: { store.locked },
+                            set: { on in
+                                if on && !LockCover.available {
+                                    noPasscode = true
+                                } else {
+                                    store.setLocked(on)
+                                }
+                            }))
+                        .tint(store.accent)
+                    NavigationLink("Backup and export", value: Page.data)
                 } footer: {
                     Text(verbatim: Self.version)
                 }
+            }
+            .alert("Set a passcode first", isPresented: $noPasscode) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Tally uses your iPhone's Face ID, Touch ID or passcode. Turn on a passcode in the iPhone's Settings.")
             }
             .navigationTitle("Settings")
             .toolbar {
@@ -96,6 +118,7 @@ struct SettingsView: View {
                 case .appColor: AccentPage()
                 case .colors: ColorsPage()
                 case .reminders: RemindersView()
+                case .data: DataPage()
                 }
             }
         }

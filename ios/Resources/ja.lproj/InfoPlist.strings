@@ -1,2 +1,5 @@
 /* Name under the icon. Its presence also declares the language to Xcode. */
 "CFBundleDisplayName" = "Tally";
+
+/* The lock in Settings. */
+"NSFaceIDUsageDescription" = "Tallyは家計を他人に見られないようにFace IDを使用します。";

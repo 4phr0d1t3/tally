@@ -1,14 +1,21 @@
 import SwiftUI
 
+/// The one `Store`: the screens and the Shortcuts actions share it, so
+/// both write through the same `Book`. Opened once, on first use.
+enum Shared {
+    static let opened = Result { try Store() }
+}
+
 @main
 struct TallyApp: App {
-    @State private var opened = Result { try Store() }
+    @State private var opened = Shared.opened
 
     var body: some Scene {
         WindowGroup {
             switch opened {
             case .success(let store):
                 RootView().environment(store)
+                    .modifier(AppLock())
                     .task { await finishPendingTips() }
             case .failure(let error):
                 ContentUnavailableView(

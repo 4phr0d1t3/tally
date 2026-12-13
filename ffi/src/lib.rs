@@ -6,6 +6,7 @@
 //!
 //! The Swift side is generated from this crate: see `ios/build-rust.sh`.
 
+mod backup;
 mod book;
 mod budgets;
 mod colors;
@@ -30,6 +31,20 @@ pub fn typed_cents(text: &str) -> i64 {
     tally_core::money::typed_cents(text)
 }
 
+/// Cents from an amount as text from elsewhere (Shortcuts, Wallet):
+/// `350`, `350.5`, `$1,250.50`, `1.250,50 €`, `MX$ 99`... Symbols, letters
+/// and spaces are ignored; `None` if no amount is left.
+#[uniffi::export]
+#[must_use]
+pub fn parse_cents(text: &str) -> Option<i64> {
+    let kept: String = text
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '.' || *c == ',')
+        .collect();
+    let kept = kept.trim_matches(|c| c == '.' || c == ',');
+    tally_core::money::parse_cents(kept)
+}
+
 /// Longest name of a movement, and of a wallet, category or group, in bytes.
 #[uniffi::export]
 #[must_use]
@@ -44,4 +59,18 @@ pub fn name_limits() -> Vec<u32> {
 #[must_use]
 pub fn cut_text(text: &str, max: u32) -> String {
     tally_core::cut(text, usize::try_from(max).unwrap_or(usize::MAX)).to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_cents;
+
+    #[test]
+    fn amounts_from_elsewhere() {
+        assert_eq!(parse_cents("350"), Some(35_000));
+        assert_eq!(parse_cents("$1,250.50"), Some(125_050));
+        assert_eq!(parse_cents("1.250,50 €"), Some(125_050));
+        assert_eq!(parse_cents("MX$ 99.9"), Some(9_990));
+        assert_eq!(parse_cents("abc"), None);
+    }
 }

@@ -60,6 +60,8 @@ final class Store {
     /// The wallets new expenses and income start with.
     private(set) var defaultExpenseWallet: UInt16 = 0
     private(set) var defaultIncomeWallet: UInt16 = 0
+    /// Asks for Face ID, Touch ID or the passcode when the app opens.
+    private(set) var locked = false
     let currencies: [CurrencyInfo]
 
     /// The budget around a month, and whether its edit mode is on.
@@ -103,6 +105,7 @@ final class Store {
         defaultIncome = book.defaultCategory(kind: .income) ?? 0
         defaultExpenseWallet = book.defaultWallet(kind: .expense)
         defaultIncomeWallet = book.defaultWallet(kind: .income)
+        locked = book.locked()
         if searching {
             everything = book.days(period: .all, anchor: anchor)
         }
@@ -282,6 +285,21 @@ final class Store {
 
     func setDefaultWallet(_ kind: MoveKind, _ wallet: UInt16) {
         run { try $0.setDefaultWallet(kind: kind, wallet: wallet) }
+    }
+
+    func setLocked(_ on: Bool) {
+        run { try $0.setLocked(locked: on) }
+    }
+
+    /// Replaces all the data with a backup's; the error message if it
+    /// failed (and then nothing changed).
+    func restore(_ data: Data) -> String? {
+        let error = run { try $0.restore(data: data) }
+        if error == nil {
+            // What the filter kept may not exist in the backup.
+            setFilter(MovementFilter())
+        }
+        return error
     }
 
     /// Puts the wallets in their new order after a drag in the list.
