@@ -12,6 +12,7 @@ mod budgets;
 mod colors;
 mod dates;
 mod error;
+mod frequent;
 mod insights;
 mod model;
 mod period;

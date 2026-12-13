@@ -145,6 +145,35 @@ enum Look {
         "dog.fill",                    // 137
         "cat.fill",                    // 138
         "bird.fill",                   // 139
+        "dollarsign.circle.fill",      // 140
+        "eurosign.circle.fill",        // 141
+        "sterlingsign.circle.fill",    // 142
+        "yensign.circle.fill",         // 143
+        "wonsign.circle.fill",         // 144
+        "bitcoinsign.circle.fill",     // 145
+        "arrow.down.circle.fill",      // 146 money in
+        "arrow.up.circle.fill",        // 147 money out
+        "dollarsign.arrow.circlepath", // 148 refund
+        "arrow.uturn.backward.circle.fill", // 149 return
+        "trophy.fill",                 // 150 bonus, prize
+        "wallet.pass.fill",            // 151 vouchers
+        "hand.raised.fill",            // 152 donations
+        "bathtub.fill",                // 153
+        "lamp.desk.fill",              // 154
+        "medical.thermometer.fill",    // 155
+        "cross.vial.fill",             // 156 lab tests
+        "eye.fill",                    // 157 optician
+        "heart.text.square.fill",      // 158 health insurance
+        "box.truck.fill",              // 159 moving, shipping
+        "road.lanes",                  // 160 tolls
+        "airplane.departure",          // 161
+        "sparkles",                    // 162 beauty
+        "icloud.fill",                 // 163 storage
+        "calendar",                    // 164 installments
+        "exclamationmark.triangle.fill", // 165 fines
+        "person.fill",                 // 166 paying someone
+        "printer.fill",                // 167
+        "puzzlepiece.fill",            // 168 hobbies
     ]
     static let transferIcon: UInt8 = 35
 

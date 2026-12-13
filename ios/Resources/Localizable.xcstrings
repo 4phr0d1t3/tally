@@ -3122,6 +3122,58 @@
         }
       }
     },
+    "Delete color": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farbe löschen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar color"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer la couleur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina colore"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "色を削除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "색상 삭제"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar cor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除颜色"
+          }
+        }
+      }
+    },
     "Delete movement": {
       "localizations": {
         "de": {
@@ -6658,6 +6710,58 @@
         }
       }
     },
+    "More": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehr"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その他"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mais"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多"
+          }
+        }
+      }
+    },
     "Movement": {
       "localizations": {
         "de": {
@@ -7018,6 +7122,58 @@
           "stringUnit": {
             "state": "translated",
             "value": "新建分类"
+          }
+        }
+      }
+    },
+    "New color": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Farbe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color nuevo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle couleur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuovo colore"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい色"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 색상"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nova cor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新颜色"
           }
         }
       }
@@ -10298,54 +10454,54 @@
         }
       }
     },
-    "Tap a color to change it everywhere it's used. Touch and hold to delete it; colors in use can't be deleted.": {
+    "Tap a color to change it everywhere it's used, or to delete it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tippe auf eine Farbe, um sie überall zu ändern, wo sie verwendet wird. Halte sie gedrückt, um sie zu löschen; verwendete Farben können nicht gelöscht werden."
+            "value": "Tippe auf eine Farbe, um sie überall zu ändern, wo sie verwendet wird, oder um sie zu löschen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toca un color para cambiarlo en todo lo que lo usa. Mantenlo presionado para eliminarlo; los colores en uso no se pueden eliminar."
+            "value": "Toca un color para cambiarlo en todo lo que lo usa, o para eliminarlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touchez une couleur pour la modifier partout où elle est utilisée. Maintenez-la pour la supprimer ; les couleurs utilisées ne peuvent pas être supprimées."
+            "value": "Touchez une couleur pour la modifier partout où elle est utilisée, ou pour la supprimer."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tocca un colore per cambiarlo ovunque sia usato. Tienilo premuto per eliminarlo; i colori in uso non si possono eliminare."
+            "value": "Tocca un colore per cambiarlo ovunque sia usato, o per eliminarlo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "色をタップすると、使われているすべての場所で変更されます。長押しで削除できます（使用中の色は削除できません）。"
+            "value": "色をタップすると、使われているすべての場所で変更したり、削除したりできます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "색상을 탭하면 사용 중인 모든 곳에서 바뀝니다. 길게 눌러 삭제할 수 있으며, 사용 중인 색상은 삭제할 수 없습니다."
+            "value": "색상을 탭하면 사용 중인 모든 곳에서 바꾸거나 삭제할 수 있습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque em uma cor para mudá-la em tudo o que a usa. Mantenha pressionada para apagá-la; cores em uso não podem ser apagadas."
+            "value": "Toque uma cor para mudá-la em tudo o que a usa, ou para apagá-la."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "轻点颜色可在所有使用它的地方更改。长按可删除；正在使用的颜色无法删除。"
+            "value": "轻点颜色可在所有使用它的地方更改它，或将其删除。"
           }
         }
       }

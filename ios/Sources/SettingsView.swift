@@ -317,6 +317,8 @@ private struct SearchThenAdd: ViewModifier {
 /// palette.
 struct AccentGrid: View {
     @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+    @State private var adding = false
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: IconGrid.size), spacing: 14)], spacing: 14) {
@@ -325,8 +327,17 @@ struct AccentGrid: View {
             ForEach(store.colors, id: \.index) { c in
                 swatch(Color(hex: c.rgb), accent: c.index + 1)
             }
+            AddSwatch { adding = true }
         }
         .padding(.vertical, 8)
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                ColorSheet(index: nil) { store.setAccent($0 + 1) }
+            }
+            .environment(store)
+            .environment(nav)
+            .tint(store.accent)
+        }
     }
 
     private func swatch(_ color: Color, accent: UInt8) -> some View {

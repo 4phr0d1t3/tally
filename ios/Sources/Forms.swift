@@ -32,7 +32,14 @@ struct MovementForm: View {
     @State private var categoryPicked = false
     /// The same for the wallet.
     @State private var walletPicked = false
+    /// The kind's most used categories and wallets, kept while the form is
+    /// open so they don't move under the finger.
+    @State private var quickCategories: [UInt16] = []
+    @State private var quickWallets: [UInt16] = []
+    @State private var moreCategories = false
+    @State private var moreWallets = false
     @FocusState private var focus: FormField?
+    private static let quickCount: UInt32 = 5
 
     var body: some View {
         Form {
@@ -51,14 +58,15 @@ struct MovementForm: View {
                     WalletField(title: "To", selection: $to)
                         .fullSeparator()
                 } else {
-                    CategoryField(
-                        title: "Category",
-                        selection: Binding(
-                            get: { category },
-                            set: { category = $0; categoryPicked = true }))
+                    // The most used, one tap each; the rest behind More.
+                    QuickChoices(
+                        title: "Category", items: categoryItems, selection: pickedCategory,
+                        more: { moreCategories = true })
                     .fullSeparator()
-                    WalletField(title: "Wallet", selection: pickedWallet)
-                        .fullSeparator()
+                    QuickChoices(
+                        title: "Wallet", items: walletItems, selection: pickedWallet,
+                        more: { moreWallets = true })
+                    .fullSeparator()
                 }
                 DatePicker("Date", selection: $date, displayedComponents: .date)
                 Toggle("Out of the budget", isOn: $outOfBudget)
@@ -81,6 +89,12 @@ struct MovementForm: View {
             Button("Delete", role: .destructive, action: delete)
         }
         .errorAlert($error)
+        .navigationDestination(isPresented: $moreCategories) {
+            CategoryChoice(title: "Category", selection: pickedCategory)
+        }
+        .navigationDestination(isPresented: $moreWallets) {
+            WalletChoice(title: "Wallet", selection: pickedWallet)
+        }
         .onAppear(perform: load)
         .onChange(of: kind) { _, new in
             if editing == nil && !categoryPicked, let c = store.book.defaultCategory(kind: new) {
@@ -89,11 +103,42 @@ struct MovementForm: View {
             if editing == nil && !walletPicked {
                 from = store.book.defaultWallet(kind: new)
             }
+            refreshQuick()
         }
+    }
+
+    private var pickedCategory: Binding<UInt16> {
+        Binding(get: { category }, set: { category = $0; categoryPicked = true })
     }
 
     private var pickedWallet: Binding<UInt16> {
         Binding(get: { from }, set: { from = $0; walletPicked = true })
+    }
+
+    private var categoryItems: [QuickItem] {
+        Self.shown(quickCategories, category).compactMap { i in
+            store.category(i).map {
+                QuickItem(id: $0.index, icon: $0.icon, color: store.groupColor($0.group), name: $0.name)
+            }
+        }
+    }
+
+    private var walletItems: [QuickItem] {
+        Self.shown(quickWallets, from).compactMap { i in
+            store.wallets.first { $0.index == i }.map {
+                QuickItem(id: $0.index, icon: $0.icon, color: store.color($0.color), name: $0.name)
+            }
+        }
+    }
+
+    /// The chosen one always shows: first, if it is not among the most used.
+    private static func shown(_ quick: [UInt16], _ chosen: UInt16) -> [UInt16] {
+        quick.contains(chosen) ? quick : Array(([chosen] + quick).prefix(Int(quickCount)))
+    }
+
+    private func refreshQuick() {
+        quickCategories = store.book.frequentCategories(kind: kind, limit: Self.quickCount)
+        quickWallets = store.book.frequentWallets(kind: kind, limit: Self.quickCount)
     }
 
     private func load() {
@@ -114,6 +159,7 @@ struct MovementForm: View {
             category = store.book.defaultCategory(kind: kind) ?? 0
             focus = .amount
         }
+        refreshQuick()
     }
 
     private func save() {
@@ -665,6 +711,85 @@ struct FormControls: ViewModifier {
     }
 }
 
+/// One of the choices `QuickChoices` offers.
+struct QuickItem: Identifiable {
+    let id: UInt16
+    let icon: UInt8
+    let color: Color
+    let name: String
+}
+
+/// A row of the most used choices (categories, wallets), one tap each, and
+/// More, which opens the whole list. As many as fit the width (5 down to
+/// 2; the chosen one is first among them if it is not a frequent one), so
+/// More never falls off on a narrow screen: the Duo folded, Split View.
+struct QuickChoices: View {
+    let title: LocalizedStringKey
+    let items: [QuickItem]
+    @Binding var selection: UInt16
+    let more: () -> Void
+
+    private static let size: CGFloat = 44
+    /// Each choice's width when measuring what fits; wider screens spread
+    /// them out.
+    private static let column: CGFloat = 54
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+            ViewThatFits(in: .horizontal) {
+                ForEach([5, 4, 3, 2], id: \.self) { n in
+                    row(Array(items.prefix(n)))
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func row(_ shown: [QuickItem]) -> some View {
+        HStack(alignment: .top, spacing: 4) {
+            ForEach(shown) { item in
+                let chosen = selection == item.id
+                Button {
+                    selection = item.id
+                } label: {
+                    choice(item.name, chosen: chosen) {
+                        Badge(icon: item.icon, color: item.color, size: Self.size, filled: chosen)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+            Button(action: more) {
+                choice(String(localized: "More"), chosen: false) {
+                    Circle()
+                        .fill(Color(.tertiarySystemFill))
+                        .frame(width: Self.size, height: Self.size)
+                        .overlay {
+                            Image(systemName: "ellipsis")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func choice(_ name: String, chosen: Bool, @ViewBuilder icon: () -> some View) -> some View {
+        VStack(spacing: 4) {
+            icon()
+            Text(name)
+                .font(.caption2)
+                .lineLimit(1)
+                .foregroundStyle(chosen ? .primary : .secondary)
+        }
+        // Measured at `column` whatever the name's length (it is cut).
+        .frame(minWidth: Self.column, idealWidth: Self.column, maxWidth: .infinity)
+        .contentShape(Rectangle())
+    }
+}
+
 /// A row that shows a category and opens `CategoryChoice` to pick another.
 struct CategoryField: View {
     @Environment(Store.self) private var store
@@ -836,6 +961,7 @@ struct WalletChoice: View {
     }
 }
 
+/// Every icon but the transfers' own, in three rows that scroll sideways.
 struct IconGrid: View {
     static let size: CGFloat = 52
 
@@ -843,8 +969,7 @@ struct IconGrid: View {
     let color: Color
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.size), spacing: 14)], spacing: 14) {
-            // All but the transfers' own.
+        SwatchRows(selected: Int(selection)) {
             ForEach(Look.icons.indices.filter { $0 != Int(Look.transferIcon) }, id: \.self) { i in
                 let icon = UInt8(i)
                 Button {
@@ -855,37 +980,103 @@ struct IconGrid: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 8)
     }
 }
 
-/// The user's colors; a tap picks one. They are added and changed in
-/// Settings, Colors.
+/// The user's colors, in three rows that scroll sideways; a tap picks one,
+/// and the last one, +, creates one and picks it.
 struct ColorGrid: View {
     @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
     @Binding var selection: UInt8
+    @State private var adding = false
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: IconGrid.size), spacing: 14)], spacing: 14) {
+        SwatchRows(selected: selection) {
             ForEach(store.colors, id: \.index) { c in
                 let index = c.index
                 Button {
                     selection = index
                 } label: {
-                    Circle()
-                        .fill(Color(hex: c.rgb))
-                        .frame(width: IconGrid.size, height: IconGrid.size)
-                        .overlay {
-                            if selection == index {
-                                Glyph(name: "checkmark", size: IconGrid.size)
-                                    .foregroundStyle(.white)
-                            }
-                        }
+                    Swatch(rgb: c.rgb, chosen: selection == index)
                 }
                 .buttonStyle(.plain)
             }
+            AddSwatch { adding = true }
         }
-        .padding(.vertical, 8)
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                ColorSheet(index: nil) { selection = $0 }
+            }
+            .environment(store)
+            .environment(nav)
+            .tint(store.accent)
+        }
+    }
+}
+
+/// Round choices (icons, colors) in three rows that scroll sideways: the
+/// same height however many there are. Opens at `selected`, the id of the
+/// chosen one.
+struct SwatchRows<ID: Hashable, Content: View>: View {
+    let selected: ID
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHGrid(rows: Array(repeating: GridItem(.fixed(IconGrid.size), spacing: 14), count: 3), spacing: 14) {
+                    content
+                }
+                .padding(.vertical, 12)
+            }
+            .scrollIndicators(.hidden)
+            // Edge to edge in the row, the first column where the text is.
+            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .onAppear {
+                // Once the grid is laid out.
+                DispatchQueue.main.async { proxy.scrollTo(selected, anchor: .center) }
+            }
+        }
+        .listRowInsets(EdgeInsets())
+    }
+}
+
+/// One of the user's colors, with a check if it is the chosen one.
+struct Swatch: View {
+    let rgb: UInt32
+    var chosen = false
+
+    var body: some View {
+        Circle()
+            .fill(Color(hex: rgb))
+            .frame(width: IconGrid.size, height: IconGrid.size)
+            .overlay {
+                if chosen {
+                    Glyph(name: "checkmark", size: IconGrid.size)
+                        .foregroundStyle(.white)
+                }
+            }
+    }
+}
+
+/// The last of the colors: + to create one.
+struct AddSwatch: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(Color(.tertiarySystemFill))
+                .frame(width: IconGrid.size, height: IconGrid.size)
+                .overlay {
+                    Image(systemName: "plus")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("New color"))
     }
 }
 
