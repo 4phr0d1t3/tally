@@ -14,8 +14,10 @@ struct TallyApp: App {
         WindowGroup {
             switch opened {
             case .success(let store):
-                RootView().environment(store)
+                // The lock reads the store: inside its environment.
+                RootView()
                     .modifier(AppLock())
+                    .environment(store)
                     .task { await finishPendingTips() }
             case .failure(let error):
                 ContentUnavailableView(
