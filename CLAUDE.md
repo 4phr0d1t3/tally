@@ -8,6 +8,10 @@ App de finanzas personales. Primero para iOS, desarrollada desde Windows. Todos 
 - Ya sabe C y está aprendiendo Rust.
 - Filosofía: código rápido, portable y sin desperdicio. Usa el mínimo de dependencias y mide antes de optimizar.
 - Quiere componentes de Apple, no "cosas propias".
+- Sin emojis en las respuestas.
+- Cuando pide varios cambios: numerarlos, repetirlos para que los confirme y luego hacerlos.
+- No hacer commit ni push por cada cambio: juntarlos y desplegar solo cuando diga "despliega". Desplegar es hacer push a la rama `S`, sin `.claude/settings.json`. El workflow corre con cada push a cualquier rama y sube a TestFlight: no hacer push de ramas de trabajo, y usar `[skip ci]` en commits que solo cambian textos como este.
+- Solo prueba en el iPhone Duo: cuidar también el diseño del iPhone normal, vertical y horizontal.
 
 ## Stack
 
