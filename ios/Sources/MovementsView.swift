@@ -297,18 +297,35 @@ struct DayHeader: View {
 struct MovementRow: View {
     @Environment(Store.self) private var store
     let movement: Movement
+    /// In place of the category and wallet: how a repeating movement
+    /// repeats, and when next.
+    var detail: String?
+    /// A repeating movement that notifies each time.
+    var notifies = false
 
     var body: some View {
         HStack(spacing: 12) {
             badge
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).lineLimit(1)
-                Text(subtitle)
+                Text(Self.title(of: movement)).lineLimit(1)
+                Text(detail ?? subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(detail == nil ? 1 : 2)
             }
             Spacer()
+            if detail == nil && movement.recurring != nil {
+                Image(systemName: "repeat")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(Text("Repeats"))
+            }
+            if notifies {
+                Image(systemName: "bell.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(Text("Notify me"))
+            }
             if movement.outOfBudget {
                 Image(systemName: "nosign")
                     .font(.caption)
@@ -333,7 +350,8 @@ struct MovementRow: View {
         }
     }
 
-    private var title: String {
+    /// Its name; without one, its category (or "Transfer").
+    static func title(of movement: Movement) -> String {
         if !movement.name.isEmpty { return movement.name }
         if movement.kind == .transfer { return String(localized: "Transfer") }
         return movement.category?.name ?? ""

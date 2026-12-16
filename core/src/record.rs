@@ -12,7 +12,8 @@
 //! | 24..26 | to_account   | u16  |
 //! | 26     | kind         | u8   |
 //! | 27     | flags        | u8: 1 deleted, 2 out of budgets, 4 a wallet's starting balance |
-//! | 28..32 | reserved     | zero |
+//! | 28..30 | schedule     | u16: 1 + the repeating movement that made it (`recurring.tly`); 0 none |
+//! | 30..32 | reserved     | zero |
 
 use std::io;
 
@@ -46,7 +47,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn from_u8(value: u8) -> Option<Self> {
+    pub(crate) fn from_u8(value: u8) -> Option<Self> {
         match value {
             0 => Some(Self::Expense),
             1 => Some(Self::Income),
@@ -72,6 +73,9 @@ pub struct Record {
     pub to_account: u16,
     pub kind: Kind,
     pub flags: u8,
+    /// 1 + the index of the repeating movement that made it; 0 for none
+    /// (older files have zeros here). See [`Record::schedule_index`].
+    pub schedule: u16,
 }
 
 impl Record {
@@ -86,7 +90,21 @@ impl Record {
             to_account: NO_ACCOUNT,
             kind,
             flags: 0,
+            schedule: 0,
         }
+    }
+
+    /// The repeating movement that made it, if one did.
+    #[must_use]
+    pub fn schedule_index(&self) -> Option<u16> {
+        self.schedule.checked_sub(1)
+    }
+
+    /// Made by the repeating movement at `index`.
+    #[must_use]
+    pub fn with_schedule(mut self, index: u16) -> Self {
+        self.schedule = index.saturating_add(1);
+        self
     }
 
     #[must_use]
@@ -152,6 +170,7 @@ impl Record {
         b[24..26].copy_from_slice(&self.to_account.to_le_bytes());
         b[26] = self.kind as u8;
         b[27] = self.flags;
+        b[28..30].copy_from_slice(&self.schedule.to_le_bytes());
         b
     }
 
@@ -169,6 +188,7 @@ impl Record {
             to_account: u16::from_le_bytes(array(b, 24)),
             kind,
             flags: b[27],
+            schedule: u16::from_le_bytes(array(b, 28)),
         })
     }
 }
@@ -191,12 +211,20 @@ mod tests {
         r.account = 1;
         r.to_account = 2;
         assert_eq!(Record::from_bytes(&r.to_bytes()).unwrap(), r);
+        let made = r.with_schedule(0);
+        assert_eq!(made.schedule_index(), Some(0));
+        assert_eq!(Record::from_bytes(&made.to_bytes()).unwrap(), made);
+        assert_eq!(r.schedule_index(), None);
     }
 
     #[test]
     fn reserved_bytes_are_zero() {
         let b = Record::new(-1, i64::MAX, Kind::Income).to_bytes();
         assert_eq!(&b[28..], &[0; 4]);
+        let b = Record::new(-1, i64::MAX, Kind::Income)
+            .with_schedule(u16::MAX - 1)
+            .to_bytes();
+        assert_eq!(&b[30..], &[0; 2]);
     }
 
     #[test]

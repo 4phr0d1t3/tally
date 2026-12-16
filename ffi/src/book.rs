@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use chrono::NaiveDate;
 use tally_core::money::{CURRENCIES, Currency};
 use tally_core::record::{NO_ACCOUNT, NO_CATEGORY, NO_NOTE};
-use tally_core::{Budgets, Catalog, Group, Item, Kind, Ledger, Names, Palette, Record, Settings};
+use tally_core::{
+    Budgets, Catalog, Group, Item, Kind, Ledger, Names, Palette, Record, Recurring, Settings,
+};
 
 use crate::dates::{from_day, local_date, now, timestamp_on, to_day, today};
 use crate::error::{BookError, Result};
@@ -27,7 +29,7 @@ pub struct Book {
 }
 
 /// Every file of the app's folder.
-pub(crate) const FILES: [&str; 8] = [
+pub(crate) const FILES: [&str; 9] = [
     "ledger.tly",
     "wallets.tly",
     "categories.tly",
@@ -36,6 +38,7 @@ pub(crate) const FILES: [&str; 8] = [
     "settings.tly",
     "budgets.tly",
     "colors.tly",
+    "recurring.tly",
 ];
 
 pub(crate) struct State {
@@ -47,6 +50,7 @@ pub(crate) struct State {
     pub(crate) settings: Settings,
     pub(crate) budgets: Budgets,
     pub(crate) palette: Palette,
+    pub(crate) recurring: Recurring,
     starting_balance_name: String,
 }
 
@@ -371,6 +375,7 @@ impl Book {
         };
         let mut record = s.record_from(&input, timestamp)?;
         record.note = old.note;
+        record.schedule = old.schedule;
         // Every other flag stays; out of budgets is the form's.
         record.flags = old.flags;
         record = record.with_out_of_budget(input.out_of_budget);
@@ -455,6 +460,43 @@ impl Book {
         item.order = order;
         let item = item.with_savings(savings);
         Ok(s.wallets.update(index, item)?)
+    }
+
+    /// Makes a wallet's balance `target_cents` with a movement for the
+    /// difference: income if it goes up, an expense if it goes down, in
+    /// the adjustments' category (made the first time, of type Other).
+    /// Returns the movement's index; `None` if the balance was already that.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown wallet, or I/O failures.
+    pub fn adjust_wallet(&self, index: u16, target_cents: i64) -> Result<Option<u64>> {
+        let mut s = self.lock();
+        s.wallets.get(index).ok_or(BookError::NotFound)?;
+        let difference = target_cents.saturating_sub(s.ledger.wallet_balance(index));
+        if difference == 0 {
+            return Ok(None);
+        }
+        let kind = if difference > 0 {
+            Kind::Income
+        } else {
+            Kind::Expense
+        };
+        let mut record = Record::new(now(), difference.saturating_abs(), kind);
+        record.account = index;
+        record.category = s.adjustment_category(&self.defaults)?;
+        let record = record.with_out_of_budget(s.settings.adjustments_out_of_budget());
+        Ok(Some(s.ledger.append(record)? as u64))
+    }
+
+    /// Whether balance adjustments start out of budgets.
+    pub fn adjustments_out_of_budget(&self) -> bool {
+        self.lock().settings.adjustments_out_of_budget()
+    }
+
+    /// # Errors
+    /// I/O failures.
+    pub fn set_adjustments_out_of_budget(&self, out: bool) -> Result<()> {
+        Ok(self.lock().settings.set_adjustments_out_of_budget(out)?)
     }
 
     /// # Errors
@@ -578,10 +620,30 @@ impl State {
                 dir.join("colors.tly"),
                 &crate::colors::rgb_list(&defaults.colors),
             )?,
+            recurring: Recurring::open(dir.join("recurring.tly"))?,
             starting_balance_name: defaults.starting_balance_name.clone(),
         };
         state.mark_starting_balances()?;
         Ok(state)
+    }
+
+    /// The category of balance adjustments: made the first time, and again
+    /// if the user archived it.
+    fn adjustment_category(&mut self, defaults: &Defaults) -> Result<u16> {
+        if let Some(c) = self.settings.adjustment_category()
+            && self
+                .categories
+                .get(c)
+                .is_some_and(|item| !item.is_archived())
+        {
+            return Ok(c);
+        }
+        let item = Item::new(&defaults.adjustment_name)
+            .with_group(Group::Other)
+            .with_look(defaults.adjustment_icon, 0);
+        let c = self.categories.add(item)?;
+        self.settings.set_adjustment_category(c)?;
+        Ok(c)
     }
 
     /// Starting balances written before they were marked: named as the
@@ -616,7 +678,7 @@ impl State {
         chrono::Weekday::Mon
     }
 
-    fn record(&self, index: u64) -> Result<Record> {
+    pub(crate) fn record(&self, index: u64) -> Result<Record> {
         let r = self
             .ledger
             .records()
@@ -629,7 +691,7 @@ impl State {
         Ok(r)
     }
 
-    fn record_from(&self, input: &MovementInput, timestamp: i64) -> Result<Record> {
+    pub(crate) fn record_from(&self, input: &MovementInput, timestamp: i64) -> Result<Record> {
         if input.amount_cents <= 0 {
             return Err(BookError::InvalidAmount);
         }
@@ -728,6 +790,7 @@ impl State {
                 .then(|| self.wallet(r.to_account)),
             date: to_day(date),
             out_of_budget: r.is_out_of_budget(),
+            recurring: r.schedule_index(),
         }
     }
 }

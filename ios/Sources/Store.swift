@@ -62,6 +62,10 @@ final class Store {
     private(set) var defaultIncomeWallet: UInt16 = 0
     /// Asks for Face ID, Touch ID or the passcode when the app opens.
     private(set) var locked = false
+    /// Balance adjustments start out of the budget.
+    private(set) var adjustmentsOutOfBudget = false
+    /// The movements that repeat, soonest first.
+    private(set) var recurring: [RecurringInfo] = []
     let currencies: [CurrencyInfo]
 
     /// The budget around a month, and whether its edit mode is on.
@@ -72,6 +76,11 @@ final class Store {
     /// Insights for the movements' period.
     private(set) var insights: Insights?
     private(set) var insightsCountOutOfBudget = true
+    /// The repeating movements still to come this month.
+    private(set) var coming: Coming?
+    /// The planned expenses of the month shown, when the period is a month,
+    /// for the spending pace.
+    private(set) var plannedSpending: Int64?
 
     /// Opens the data in Application Support/Tally, creating it on first
     /// launch in the user's language.
@@ -87,6 +96,7 @@ final class Store {
         anchor = today
         budgetAnchor = today
         currencies = book.currencies()
+        _ = try? book.catchUp()
         reload()
     }
 
@@ -106,6 +116,15 @@ final class Store {
         defaultExpenseWallet = book.defaultWallet(kind: .expense)
         defaultIncomeWallet = book.defaultWallet(kind: .income)
         locked = book.locked()
+        adjustmentsOutOfBudget = book.adjustmentsOutOfBudget()
+        let repeating = book.recurring()
+        let changed = repeating.map(RecurringNotices.key) != recurring.map(RecurringNotices.key)
+        recurring = repeating
+        if changed {
+            // Their notifications follow what they show: added, edited,
+            // stopped, moved on, restored.
+            Task { @MainActor in await RecurringNotices.refresh(self) }
+        }
         if searching {
             everything = book.days(period: .all, anchor: anchor)
         }
@@ -143,6 +162,8 @@ final class Store {
 
     private func refreshInsights() {
         insights = book.insights(period: period, anchor: anchor)
+        coming = book.coming()
+        plannedSpending = period == .month ? book.budget(anchor: anchor).expenses.planned.cents : nil
     }
 
     // MARK: Search and filter
@@ -291,6 +312,23 @@ final class Store {
         run { try $0.setLocked(locked: on) }
     }
 
+    func setAdjustmentsOutOfBudget(_ out: Bool) {
+        run { try $0.setAdjustmentsOutOfBudget(out: out) }
+    }
+
+    // MARK: Recurring
+
+    /// Makes the repeating movements that fell due since the app was last
+    /// open, each on its own day. On launch and whenever the app comes back.
+    func catchUp() {
+        let made = (try? book.catchUp()) ?? 0
+        if made > 0 { reload() }
+    }
+
+    func recurringInfo(_ index: UInt16) -> RecurringInfo? {
+        recurring.first { $0.index == index }
+    }
+
     /// Replaces all the data with a backup's; the error message if it
     /// failed (and then nothing changed).
     func restore(_ data: Data) -> String? {
@@ -298,6 +336,8 @@ final class Store {
         if error == nil {
             // What the filter kept may not exist in the backup.
             setFilter(MovementFilter())
+            // Its repeating movements, up to today.
+            catchUp()
         }
         return error
     }

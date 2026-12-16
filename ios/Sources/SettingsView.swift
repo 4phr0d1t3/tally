@@ -1,12 +1,11 @@
 import SwiftUI
 import UIKit
 
-/// Currency, categories and types.
+/// Settings, in groups as the iPhone's: general, movements, organization,
+/// appearance, and privacy and data.
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
-    /// Whose defaults show: expenses' or income's.
-    @State private var defaultsKind = MoveKind.expense
     /// The lock was turned on, but the iPhone has no passcode.
     @State private var noPasscode = false
 
@@ -22,65 +21,68 @@ struct SettingsView: View {
         @Bindable var nav = nav
         NavigationStack(path: $nav.settingsPath) {
             Form {
-                Picker("Currency", selection: Binding(get: { store.currencyIndex }, set: { store.setCurrency($0) })) {
-                    ForEach(store.currencies.indices, id: \.self) { i in
-                        let c = store.currencies[i]
-                        Text(verbatim: "\(c.code)  \((c.prefix + c.suffix).trimmingCharacters(in: .whitespaces))")
-                            .tag(UInt8(i))
+                Section("General") {
+                    Picker(selection: Binding(get: { store.currencyIndex }, set: { store.setCurrency($0) })) {
+                        ForEach(store.currencies.indices, id: \.self) { i in
+                            let c = store.currencies[i]
+                            Text(verbatim: "\(c.code)  \((c.prefix + c.suffix).trimmingCharacters(in: .whitespaces))")
+                                .tag(UInt8(i))
+                        }
+                    } label: {
+                        SettingsLabel("Currency", symbol: "banknote.fill", color: .green)
                     }
+                    .tint(.primary)
                 }
-                .tint(.primary)
-                NavigationLink(value: Page.appColor) {
-                    LabeledContent("App color") {
-                        Circle()
-                            .fill(store.accent)
-                            .frame(width: 22, height: 22)
+                Section("Movements") {
+                    NavigationLink(value: Page.defaults) {
+                        SettingsLabel("Defaults", symbol: "slider.horizontal.3", color: .gray)
                     }
-                }
-                NavigationLink(value: Page.colors) {
-                    LabeledContent("Colors") {
-                        HStack(spacing: -6) {
-                            ForEach(store.colors.prefix(5), id: \.index) { c in
-                                Circle()
-                                    .fill(Color(hex: c.rgb))
-                                    .frame(width: 22, height: 22)
-                                    .overlay(Circle().stroke(Color(.secondarySystemGroupedBackground), lineWidth: 2))
+                    NavigationLink(value: Page.recurring) {
+                        LabeledContent {
+                            if !store.recurring.isEmpty {
+                                Text(verbatim: "\(store.recurring.count)")
                             }
+                        } label: {
+                            SettingsLabel("Recurring", symbol: "repeat", color: .indigo)
+                        }
+                    }
+                    NavigationLink(value: Page.reminders) {
+                        SettingsLabel("Reminders", symbol: "bell.fill", color: .red)
+                    }
+                }
+                Section("Organization") {
+                    // Types are edited from their header in Categories.
+                    NavigationLink(value: Page.categories) {
+                        SettingsLabel("Categories and types", symbol: "tag.fill", color: .orange)
+                    }
+                }
+                Section("Appearance") {
+                    NavigationLink(value: Page.appColor) {
+                        LabeledContent {
+                            Circle()
+                                .fill(store.accent)
+                                .frame(width: 22, height: 22)
+                        } label: {
+                            SettingsLabel("App color", symbol: "paintbrush.fill", color: .blue)
+                        }
+                    }
+                    NavigationLink(value: Page.colors) {
+                        LabeledContent {
+                            HStack(spacing: -6) {
+                                ForEach(store.colors.prefix(5), id: \.index) { c in
+                                    Circle()
+                                        .fill(Color(hex: c.rgb))
+                                        .frame(width: 22, height: 22)
+                                        .overlay(Circle().stroke(Color(.secondarySystemGroupedBackground), lineWidth: 2))
+                                }
+                            }
+                        } label: {
+                            SettingsLabel("Colors", symbol: "paintpalette.fill", color: .purple)
                         }
                     }
                 }
                 Section {
-                    // One kind at a time: its category and wallet below.
-                    Picker("Kind", selection: $defaultsKind) {
-                        Text("Expense").tag(MoveKind.expense)
-                        Text("Income").tag(MoveKind.income)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    CategoryField(
-                        title: "Category", iconAfterName: true,
-                        selection: Binding(
-                            get: { defaultsKind == .income ? store.defaultIncome : store.defaultExpense },
-                            set: { store.setDefaultCategory(defaultsKind, $0) }))
-                    .fullSeparator()
-                    WalletField(
-                        title: "Wallet", iconAfterName: true,
-                        selection: Binding(
-                            get: { defaultsKind == .income ? store.defaultIncomeWallet : store.defaultExpenseWallet },
-                            set: { store.setDefaultWallet(defaultsKind, $0) }))
-                } header: {
-                    Text("Defaults")
-                } footer: {
-                    Text("New movements start with them.")
-                }
-                Section {
-                    // Types are edited from their header in Categories.
-                    NavigationLink("Categories", value: Page.categories)
-                    NavigationLink("Reminders", value: Page.reminders)
-                }
-                Section {
                     Toggle(
-                        LockCover.title,
                         isOn: Binding(
                             get: { store.locked },
                             set: { on in
@@ -89,9 +91,16 @@ struct SettingsView: View {
                                 } else {
                                     store.setLocked(on)
                                 }
-                            }))
-                        .tint(store.accent)
-                    NavigationLink("Backup and export", value: Page.data)
+                            })
+                    ) {
+                        SettingsLabel(LockCover.title, symbol: "lock.fill", color: .green)
+                    }
+                    .tint(store.accent)
+                    NavigationLink(value: Page.data) {
+                        SettingsLabel("Backup and export", symbol: "externaldrive.fill", color: .gray)
+                    }
+                } header: {
+                    Text("Privacy and data")
                 } footer: {
                     Text(verbatim: Self.version)
                 }
@@ -114,14 +123,89 @@ struct SettingsView: View {
             }
             .navigationDestination(for: Page.self) { page in
                 switch page {
+                case .defaults: DefaultsPage()
                 case .categories: CategoriesView()
                 case .appColor: AccentPage()
                 case .colors: ColorsPage()
                 case .reminders: RemindersView()
+                case .recurring: RecurringView()
                 case .data: DataPage()
                 }
             }
         }
+    }
+}
+
+/// A row's name with its icon, as in the iPhone's Settings: a white symbol
+/// on a rounded square of color.
+private struct SettingsLabel: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    let color: Color
+    @ScaledMetric private var size = 29.0
+
+    init(_ title: LocalizedStringKey, symbol: String, color: Color) {
+        self.title = title
+        self.symbol = symbol
+        self.color = color
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.52, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(color, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+        }
+    }
+}
+
+/// The category and wallet new movements start with, and where balance
+/// adjustments start.
+struct DefaultsPage: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+    /// Whose defaults show: expenses' or income's.
+    @State private var kind = MoveKind.expense
+
+    var body: some View {
+        Form {
+            Section {
+                // One kind at a time: its category and wallet below.
+                Picker("Kind", selection: $kind) {
+                    Text("Expense").tag(MoveKind.expense)
+                    Text("Income").tag(MoveKind.income)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                CategoryField(
+                    title: "Category", iconAfterName: true,
+                    selection: Binding(
+                        get: { kind == .income ? store.defaultIncome : store.defaultExpense },
+                        set: { store.setDefaultCategory(kind, $0) }))
+                .fullSeparator()
+                WalletField(
+                    title: "Wallet", iconAfterName: true,
+                    selection: Binding(
+                        get: { kind == .income ? store.defaultIncomeWallet : store.defaultExpenseWallet },
+                        set: { store.setDefaultWallet(kind, $0) }))
+            } footer: {
+                Text("New movements start with them.")
+            }
+            Section {
+                Toggle(
+                    "Balance adjustments out of the budget",
+                    isOn: Binding(get: { store.adjustmentsOutOfBudget }, set: { store.setAdjustmentsOutOfBudget($0) }))
+                    .tint(store.accent)
+            } footer: {
+                Text("A balance adjustment is the movement saved when you change a wallet's balance.")
+            }
+        }
+        .navigationTitle("Defaults")
+        .navigationBarBackButtonHidden(nav.rail)
     }
 }
 

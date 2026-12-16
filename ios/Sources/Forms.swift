@@ -10,11 +10,18 @@ enum FormField: Hashable {
 
 // MARK: Movement
 
+/// A movement, new or to edit; or a movement that repeats (`schedule`).
+/// A new one can repeat: then it is saved as a repeating movement, which
+/// makes its movements by itself on their days.
 struct MovementForm: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(Nav.self) private var nav
     let editing: UInt64?
+    /// A repeating movement to edit, by its index.
+    var schedule: UInt16?
+    /// A new one that starts out repeating every month.
+    var repeating = false
 
     @State private var kind = MoveKind.expense
     @State private var cents: Int64 = 0
@@ -40,6 +47,28 @@ struct MovementForm: View {
     @State private var moreWallets = false
     @FocusState private var focus: FormField?
     private static let quickCount: UInt32 = 5
+
+    // Repeating.
+    @State private var repeats = RepeatChoice.never
+    @State private var everyDays = 2
+    /// 1 Monday ... 7 Sunday.
+    @State private var weekday = 1
+    @State private var monthDay = 1
+    /// Picked by hand: the date no longer moves them.
+    @State private var weekdayPicked = false
+    @State private var monthDayPicked = false
+    @State private var ends = false
+    @State private var until = Date.now
+    @State private var notify = false
+    @State private var notifyTime = RecurringNotices.defaultTime
+    @State private var confirmStop = false
+    /// A repeating movement just made: whether to notify each time.
+    @State private var askNotify = false
+    @State private var made: UInt16?
+    /// Notifications are off in the system's Settings.
+    @State private var denied = false
+    /// The repeating movement that made the one being edited.
+    @State private var madeBy: UInt16?
 
     var body: some View {
         Form {
@@ -68,25 +97,74 @@ struct MovementForm: View {
                         more: { moreWallets = true })
                     .fullSeparator()
                 }
-                DatePicker("Date", selection: $date, displayedComponents: .date)
+                DatePill(title: schedule == nil ? "Date" : "Next date", date: $date)
                 Toggle("Out of the budget", isOn: $outOfBudget)
                     .tint(store.accent)
+            }
+            if editing == nil {
+                repeatSection
+            }
+            if let madeBy, let r = store.recurringInfo(madeBy) {
+                Section {
+                    NavigationLink {
+                        MovementForm(editing: nil, schedule: madeBy)
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Repeats")
+                                Text(RepeatText.summary(r))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "repeat")
+                        }
+                    }
+                } footer: {
+                    Text("Changing this one leaves the others as they are.")
+                }
             }
             if editing != nil && !nav.rail {
                 Section {
                     Button("Delete movement", role: .destructive) { confirmDelete = true }
                 }
             }
+            if schedule != nil && !nav.rail {
+                Section {
+                    Button("Stop repeating", role: .destructive) { confirmStop = true }
+                } footer: {
+                    Text("The movements it already made stay.")
+                }
+            }
         }
-        .navigationTitle(editing == nil ? "New movement" : "Movement")
+        .navigationTitle(editing != nil ? "Movement" : schedule != nil ? "Recurring movement" : "New movement")
         .navigationBarTitleDisplayMode(.inline)
+        // Pushed from a movement it made: Cancel goes back.
+        .navigationBarBackButtonHidden(schedule != nil)
         .scrollDismissesKeyboard(.interactively)
         .formControls(
-            cancel: { dismiss() }, save: save, remove: editing == nil ? nil : Removal(icon: "trash", label: "Delete movement", action: { confirmDelete = true }),
+            cancel: { dismiss() }, save: save, remove: removal,
             keyboard: focus != nil, hideKeyboard: { focus = nil })
         .alert("Delete this movement?", isPresented: $confirmDelete) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive, action: delete)
+        }
+        .alert("Stop repeating?", isPresented: $confirmStop) {
+            Button("Cancel", role: .cancel) {}
+            Button("Stop", role: .destructive, action: stop)
+        } message: {
+            Text("The movements it already made stay.")
+        }
+        .alert("Notify you each time?", isPresented: $askNotify, presenting: made) { index in
+            Button("Not now", role: .cancel) { dismiss() }
+            Button("Notify me") { turnOnNotify(index) }
+        } message: { _ in
+            Text("On the day of each one, at \(RecurringNotices.defaultTime.formatted(date: .omitted, time: .shortened)). You can change it in Settings, Recurring.")
+        }
+        .alert("Notifications are off", isPresented: $denied) {
+            Button("OK", role: .cancel) { dismiss() }
+        } message: {
+            Text("Turn on notifications for Tally in the Settings app to get them.")
         }
         .errorAlert($error)
         .navigationDestination(isPresented: $moreCategories) {
@@ -97,14 +175,76 @@ struct MovementForm: View {
         }
         .onAppear(perform: load)
         .onChange(of: kind) { _, new in
-            if editing == nil && !categoryPicked, let c = store.book.defaultCategory(kind: new) {
+            if editing == nil && schedule == nil && !categoryPicked, let c = store.book.defaultCategory(kind: new) {
                 category = c
             }
-            if editing == nil && !walletPicked {
+            if editing == nil && schedule == nil && !walletPicked {
                 from = store.book.defaultWallet(kind: new)
             }
             refreshQuick()
         }
+        .onChange(of: date) { _, new in
+            if !weekdayPicked { weekday = Self.weekday(of: new) }
+            if !monthDayPicked { monthDay = Calendar.current.component(.day, from: new) }
+        }
+    }
+
+    /// How it repeats: never (a single movement), or a rule with its day,
+    /// when it ends and, for one already repeating, its notification.
+    private var repeatSection: some View {
+        Section {
+            Picker("Repeat", selection: $repeats) {
+                ForEach(RepeatChoice.allCases.filter { $0 != .never || schedule == nil }, id: \.self) { c in
+                    Text(c.title).tag(c)
+                }
+            }
+            .tint(.primary)
+            switch repeats {
+            case .everyFewDays:
+                Stepper(value: $everyDays, in: 2...255) {
+                    Text("Every \(everyDays) days")
+                }
+            case .weekly:
+                WeekdayChoice(selection: Binding(get: { weekday }, set: { weekday = $0; weekdayPicked = true }))
+            case .monthly:
+                Picker("Day of the month", selection: Binding(get: { monthDay }, set: { monthDay = $0; monthDayPicked = true })) {
+                    ForEach(1...31, id: \.self) { Text(verbatim: "\($0)").tag($0) }
+                }
+                .tint(.primary)
+            default:
+                EmptyView()
+            }
+            if repeats != .never {
+                Toggle("Ends", isOn: $ends)
+                    .tint(store.accent)
+                if ends {
+                    DatePicker("End date", selection: $until, in: date..., displayedComponents: .date)
+                }
+            }
+            if schedule != nil {
+                Toggle("Notify me", isOn: $notify)
+                    .tint(store.accent)
+                if notify {
+                    DatePicker("Time", selection: $notifyTime, displayedComponents: .hourAndMinute)
+                }
+            }
+        } footer: {
+            if repeats == .monthly && monthDay > 28 {
+                Text("In months without that day, on their last one.")
+            } else if repeats != .never && schedule == nil {
+                Text("Each one is saved by itself on its day, when you open Tally.")
+            }
+        }
+    }
+
+    private var removal: Removal? {
+        if editing != nil {
+            return Removal(icon: "trash", label: "Delete movement", action: { confirmDelete = true })
+        }
+        if schedule != nil {
+            return Removal(icon: "stop.fill", label: "Stop repeating", action: { confirmStop = true })
+        }
+        return nil
     }
 
     private var pickedCategory: Binding<UInt16> {
@@ -136,9 +276,25 @@ struct MovementForm: View {
         quick.contains(chosen) ? quick : Array(([chosen] + quick).prefix(Int(quickCount)))
     }
 
+    /// 1 Monday ... 7 Sunday.
+    private static func weekday(of date: Date) -> Int {
+        (Calendar.current.component(.weekday, from: date) + 5) % 7 + 1
+    }
+
     private func refreshQuick() {
         quickCategories = store.book.frequentCategories(kind: kind, limit: Self.quickCount)
         quickWallets = store.book.frequentWallets(kind: kind, limit: Self.quickCount)
+    }
+
+    private func fill(_ m: MovementInput) {
+        kind = m.kind
+        cents = m.amountCents
+        name = m.name
+        category = m.category ?? 0
+        from = m.from
+        to = m.to ?? to
+        date = m.date.date
+        outOfBudget = m.outOfBudget
     }
 
     private func load() {
@@ -147,19 +303,45 @@ struct MovementForm: View {
         from = store.book.defaultWallet(kind: kind)
         to = store.wallets.first(where: { $0.index != from })?.index ?? from
         if let index = editing, let m = try? store.book.movementInput(index: index) {
-            kind = m.kind
-            cents = m.amountCents
-            name = m.name
-            category = m.category ?? 0
-            from = m.from
-            to = m.to ?? to
-            date = m.date.date
-            outOfBudget = m.outOfBudget
+            fill(m)
+            madeBy = store.book.madeBy(index: index)
+        } else if let schedule, let r = try? store.book.recurringInput(index: schedule) {
+            fill(r.movement)
+            weekdayPicked = true
+            monthDayPicked = true
+            switch r.repeats {
+            case .days(let every):
+                repeats = every > 1 ? .everyFewDays : .daily
+                everyDays = max(2, Int(every))
+            case .weeks(_, let w):
+                repeats = .weekly
+                weekday = Int(w)
+            case .months(let every, let day):
+                repeats = every == 12 ? .yearly : .monthly
+                monthDay = Int(day)
+            }
+            ends = r.until != nil
+            until = r.until?.date ?? date
+            notify = r.notify
+            notifyTime = RecurringNotices.time(hour: r.hour, minute: r.minute)
         } else {
             category = store.book.defaultCategory(kind: kind) ?? 0
+            if repeating { repeats = .monthly }
             focus = .amount
         }
+        if !weekdayPicked { weekday = Self.weekday(of: date) }
+        if !monthDayPicked { monthDay = Calendar.current.component(.day, from: date) }
         refreshQuick()
+    }
+
+    private var repeatValue: Repeat {
+        switch repeats {
+        case .never, .daily: .days(every: 1)
+        case .everyFewDays: .days(every: UInt8(clamping: everyDays))
+        case .weekly: .weeks(every: 1, weekday: UInt8(clamping: weekday))
+        case .monthly: .months(every: 1, day: UInt8(clamping: monthDay))
+        case .yearly: .months(every: 12, day: UInt8(clamping: Calendar.current.component(.day, from: date)))
+        }
     }
 
     private func save() {
@@ -168,6 +350,10 @@ struct MovementForm: View {
             category: kind == .transfer ? nil : category,
             from: from, to: kind == .transfer ? to : nil,
             date: Day(date), outOfBudget: outOfBudget)
+        if schedule != nil || (editing == nil && repeats != .never) {
+            saveRepeating(input)
+            return
+        }
         error = store.run { book in
             if let index = editing {
                 try book.updateMovement(index: index, input: input)
@@ -178,10 +364,144 @@ struct MovementForm: View {
         if error == nil { dismiss() }
     }
 
+    /// A new one asks whether to notify each time; one already repeating
+    /// asks the system for notifications if they are on.
+    private func saveRepeating(_ movement: MovementInput) {
+        let time = Calendar.current.dateComponents([.hour, .minute], from: notifyTime)
+        let input = RecurringInput(
+            movement: movement, repeats: repeatValue,
+            until: ends ? Day(max(until, date)) : nil,
+            notify: schedule != nil && notify,
+            hour: UInt8(clamping: time.hour ?? 9), minute: UInt8(clamping: time.minute ?? 0))
+        if let schedule {
+            error = store.run { try $0.updateRecurring(index: schedule, input: input) }
+            guard error == nil else { return }
+            guard input.notify else { return dismiss() }
+            Task {
+                if await RecurringNotices.allow() {
+                    await RecurringNotices.refresh(store)
+                    dismiss()
+                } else {
+                    denied = true
+                }
+            }
+        } else {
+            var index: UInt16?
+            error = store.run { index = try $0.addRecurring(input: input) }
+            guard error == nil else { return }
+            made = index
+            askNotify = true
+        }
+    }
+
+    private func turnOnNotify(_ index: UInt16) {
+        Task {
+            guard await RecurringNotices.allow() else {
+                denied = true
+                return
+            }
+            let time = Calendar.current.dateComponents([.hour, .minute], from: RecurringNotices.defaultTime)
+            store.run {
+                try $0.setRecurringNotify(
+                    index: index, notify: true,
+                    hour: UInt8(clamping: time.hour ?? 9), minute: UInt8(clamping: time.minute ?? 0))
+            }
+            dismiss()
+        }
+    }
+
     private func delete() {
         guard let index = editing else { return }
         error = store.run { try $0.deleteMovement(index: index) }
         if error == nil { dismiss() }
+    }
+
+    private func stop() {
+        guard let schedule else { return }
+        error = store.run { try $0.stopRecurring(index: schedule) }
+        if error == nil { dismiss() }
+    }
+}
+
+/// What the Repeat row offers.
+enum RepeatChoice: Hashable, CaseIterable {
+    case never, daily, everyFewDays, weekly, monthly, yearly
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .never: "Never"
+        case .daily: "Every day"
+        case .everyFewDays: "Every few days"
+        case .weekly: "Every week"
+        case .monthly: "Every month"
+        case .yearly: "Every year"
+        }
+    }
+}
+
+/// A day between arrows that go one day back or forward (to plan ahead
+/// too); a tap on the day opens the calendar.
+struct DatePill: View {
+    let title: LocalizedStringKey
+    @Binding var date: Date
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 0) {
+                arrow("chevron.left", "Previous", -1)
+                DatePicker(title, selection: $date, displayedComponents: .date)
+                    .labelsHidden()
+                arrow("chevron.right", "Next", 1)
+            }
+        }
+    }
+
+    private func arrow(_ icon: String, _ label: LocalizedStringKey, _ days: Int) -> some View {
+        Button {
+            if let moved = Calendar.current.date(byAdding: .day, value: days, to: date) { date = moved }
+        } label: {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold))
+                .frame(width: 30, height: 36)
+                .contentShape(Rectangle())
+        }
+        // Each arrow on its own, not the whole row.
+        .buttonStyle(.borderless)
+        .accessibilityLabel(Text(label))
+    }
+}
+
+/// The days of the week, Monday first, as round buttons: one is chosen.
+struct WeekdayChoice: View {
+    @Environment(Store.self) private var store
+    /// 1 Monday ... 7 Sunday.
+    @Binding var selection: Int
+
+    var body: some View {
+        // The calendar's lists start on Sunday.
+        let letters = Calendar.current.veryShortStandaloneWeekdaySymbols
+        let names = Calendar.current.standaloneWeekdaySymbols
+        // Seven fit the narrowest row (the Duo folded, with its column).
+        HStack(spacing: 0) {
+            ForEach(1...7, id: \.self) { d in
+                let on = selection == d
+                Button {
+                    selection = d
+                } label: {
+                    Text(letters[d % 7])
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(on ? Color.white : Color.primary)
+                        .frame(width: 34, height: 34)
+                        .background(on ? store.accent : Color(.tertiarySystemFill), in: Circle())
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(names[d % 7]))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -222,17 +542,21 @@ struct WalletForm: View {
                     .init(value: true, icon: "lock.fill", color: .blue, label: "Savings"),
                 ])
             }
-            if editing == nil {
-                Section {
-                    MoneyField(cents: $cents, focus: $focus)
-                    IconSwitch(selection: $debt, options: [
-                        .init(value: false, icon: "plus", color: .green, label: "In your favor"),
-                        .init(value: true, icon: "minus", color: .red, label: "Debt"),
-                    ])
-                } header: {
-                    Text("Starting balance")
-                } footer: {
+            // New: what it starts with. Editing: what it holds now; a
+            // change is saved as an adjustment for the difference.
+            Section {
+                MoneyField(cents: $cents, focus: $focus)
+                IconSwitch(selection: $debt, options: [
+                    .init(value: false, icon: "plus", color: .green, label: "In your favor"),
+                    .init(value: true, icon: "minus", color: .red, label: "Debt"),
+                ])
+            } header: {
+                Text(editing == nil ? "Starting balance" : "Balance")
+            } footer: {
+                if editing == nil {
                     Text("+ if the wallet has money; − if you owe it, like a credit card or a loan.")
+                } else {
+                    Text("If it changed (interest, an investment's value...), change it here: the difference is saved as an adjustment, income if it went up, an expense if it went down.")
                 }
             }
             Section("Icon") { IconGrid(selection: $icon, color: store.color(color)) }
@@ -264,10 +588,19 @@ struct WalletForm: View {
                 icon = w.icon
                 color = w.color
                 savings = w.savings
+                let held = balance(of: w)
+                cents = abs(held)
+                debt = held < 0
             } else {
                 color = store.existingColor(color)
             }
         }
+    }
+
+    /// What the wallet holds now (the sheet keeps the wallet as it was when
+    /// it opened).
+    private func balance(of w: WalletInfo) -> Int64 {
+        store.wallets.first { $0.index == w.index }?.balanceCents ?? w.balanceCents
     }
 
     private func save() {
@@ -275,6 +608,10 @@ struct WalletForm: View {
         error = store.run { book in
             if let w = editing {
                 try book.updateWallet(index: w.index, name: name, icon: icon, color: color, savings: savings)
+                let target = debt ? -cents : cents
+                if target != balance(of: w) {
+                    _ = try book.adjustWallet(index: w.index, targetCents: target)
+                }
             } else {
                 created = try book.addWallet(
                     name: name, icon: icon, color: color, savings: savings,

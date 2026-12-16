@@ -14,7 +14,9 @@
 //! | 11..13 | expense wallet   | u16, the one new expenses start with  |
 //! | 13..15 | income wallet    | u16, the one new income starts with   |
 //! | 15     | lock             | u8: 1 asks for Face ID, Touch ID or the passcode on opening |
-//! | 16..32 | reserved         | zero                                  |
+//! | 16..18 | adjustments      | u16: 1 + the category of balance adjustments; 0 none yet |
+//! | 18     | adjustments out  | u8: 1 adjustments start out of budgets |
+//! | 19..32 | reserved         | zero                                  |
 //!
 //! These were reserved bytes before, so older files read as category 0
 //! ("Other") and wallet 0 for both, and the system's accent.
@@ -43,6 +45,8 @@ const INSIGHTS: usize = 10;
 const EXPENSE_WALLET: usize = 11;
 const INCOME_WALLET: usize = 13;
 const LOCK: usize = 15;
+const ADJUSTMENTS: usize = 16;
+const ADJUSTMENTS_OUT: usize = 18;
 /// `accent` for the user's own color.
 pub const OWN_ACCENT: u8 = 255;
 
@@ -176,6 +180,30 @@ impl Settings {
         self.set(LOCK, u8::from(locked))
     }
 
+    /// The category balance adjustments go to, once there is one.
+    #[must_use]
+    pub fn adjustment_category(&self) -> Option<u16> {
+        u16::from_le_bytes([self.slot[ADJUSTMENTS], self.slot[ADJUSTMENTS + 1]]).checked_sub(1)
+    }
+
+    /// # Errors
+    /// I/O failures; on error nothing changes in memory.
+    pub fn set_adjustment_category(&mut self, category: u16) -> io::Result<()> {
+        self.write(ADJUSTMENTS, &category.saturating_add(1).to_le_bytes())
+    }
+
+    /// Whether balance adjustments start out of budgets.
+    #[must_use]
+    pub fn adjustments_out_of_budget(&self) -> bool {
+        self.slot[ADJUSTMENTS_OUT] == 1
+    }
+
+    /// # Errors
+    /// I/O failures; on error nothing changes in memory.
+    pub fn set_adjustments_out_of_budget(&mut self, out: bool) -> io::Result<()> {
+        self.set(ADJUSTMENTS_OUT, u8::from(out))
+    }
+
     fn set(&mut self, byte: usize, value: u8) -> io::Result<()> {
         self.write(byte, &[value])
     }
@@ -215,8 +243,14 @@ mod tests {
         s.set_accent(5).unwrap();
         assert!(!s.locked());
         s.set_locked(true).unwrap();
+        assert_eq!(s.adjustment_category(), None);
+        assert!(!s.adjustments_out_of_budget());
+        s.set_adjustment_category(0).unwrap();
+        s.set_adjustments_out_of_budget(true).unwrap();
         let s = Settings::open(&path).unwrap();
         assert!(s.locked());
+        assert_eq!(s.adjustment_category(), Some(0));
+        assert!(s.adjustments_out_of_budget());
         assert_eq!(s.accent(), 5);
         let mut s = s;
         s.set_accent_rgb([10, 20, 30]).unwrap();

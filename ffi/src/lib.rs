@@ -16,6 +16,7 @@ mod frequent;
 mod insights;
 mod model;
 mod period;
+mod recurring;
 
 pub use book::Book;
 pub use error::BookError;

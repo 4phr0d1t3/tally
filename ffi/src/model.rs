@@ -42,6 +42,8 @@ pub struct Movement {
     pub out_of_budget: bool,
     /// What its wallet held when added: counts in that balance only.
     pub starting_balance: bool,
+    /// The repeating movement that made it, if one did.
+    pub recurring: Option<u16>,
 }
 
 /// The movements of one day, newest first, with the day's total
@@ -152,6 +154,61 @@ pub struct Defaults {
     /// The colors the user starts with, as 0xRRGGBB, in the order their
     /// positions (`wallet_color`, `group_colors`...) point to.
     pub colors: Vec<u32>,
+    /// The category of balance adjustments ("Adjustment", of type Other):
+    /// made the first time a wallet's balance is changed by hand.
+    pub adjustment_name: String,
+    pub adjustment_icon: u8,
+}
+
+/// How a movement repeats.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Repeat {
+    /// Every `every` days.
+    Days { every: u8 },
+    /// Every `every` weeks, on `weekday`: 1 Monday to 7 Sunday.
+    Weeks { every: u8, weekday: u8 },
+    /// Every `every` months (12: every year), on `day`, 1 to 31: past a
+    /// month's end, on its last day.
+    Months { every: u8, day: u8 },
+}
+
+/// What the form of a repeating movement edits.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RecurringInput {
+    /// Its `date` is the first day it may fall on: the next one, when
+    /// editing.
+    pub movement: MovementInput,
+    pub repeats: Repeat,
+    /// The last day it may fall on; `None` never ends.
+    pub until: Option<Day>,
+    /// A notification each time it falls, at `hour:minute`, which is also
+    /// the time of the movements it makes.
+    pub notify: bool,
+    pub hour: u8,
+    pub minute: u8,
+}
+
+/// A repeating movement, as its list shows it.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RecurringInfo {
+    pub index: u16,
+    /// As the movements list would show the next one: its `date` is the
+    /// next day it falls on.
+    pub movement: Movement,
+    pub repeats: Repeat,
+    pub until: Option<Day>,
+    pub notify: bool,
+    pub hour: u8,
+    pub minute: u8,
+}
+
+/// A day a repeating movement falls on, for its notification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Occurrence {
+    pub recurring: u16,
+    pub date: Day,
+    pub hour: u8,
+    pub minute: u8,
 }
 
 /// One of the user's colors.
@@ -323,11 +380,40 @@ pub struct CategoryChange {
     pub before_cents: i64,
 }
 
+/// Spending on one day of the week over a period.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct WeekdaySpend {
+    /// 1 Monday to 7 Sunday.
+    pub weekday: u8,
+    pub total: Money,
+    /// The total over how many of that weekday the period has had so far.
+    pub average: Money,
+}
+
+/// What the repeating movements will do up to the month's end.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Coming {
+    /// Each time one falls from tomorrow to `last`, soonest first; `date`
+    /// is that day and `recurring` its schedule.
+    pub movements: Vec<Movement>,
+    /// Every wallet added up, now.
+    pub balance: Money,
+    /// And on `last`, with those movements.
+    pub expected: Money,
+    /// The month's last day.
+    pub last: Day,
+}
+
 /// What the Insights page shows for a period. Transfers never count.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct Insights {
     pub spent: Money,
     pub income: Money,
+    /// The same in the period before; `None` for "all".
+    pub spent_before: Option<Money>,
+    pub income_before: Option<Money>,
+    /// Monday first.
+    pub by_weekday: Vec<WeekdaySpend>,
     /// Put into savings wallets, from spending ones or as income.
     pub saved: Money,
     /// Most first.

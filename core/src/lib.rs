@@ -9,6 +9,7 @@ pub mod money;
 pub mod names;
 pub mod palette;
 pub mod record;
+pub mod recurring;
 pub mod settings;
 mod store;
 
@@ -18,5 +19,6 @@ pub use ledger::Ledger;
 pub use names::Names;
 pub use palette::Palette;
 pub use record::{Kind, Record};
+pub use recurring::{Recurring, Rule, Schedule};
 pub use settings::Settings;
 pub use store::cut;

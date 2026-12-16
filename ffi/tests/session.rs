@@ -3,6 +3,7 @@
 
 use tally_ffi::{
     Book, BookError, Day, DefaultCategory, Defaults, MoveKind, MovementInput, Period, PlanTarget,
+    RecurringInput, Repeat,
 };
 
 fn defaults() -> Defaults {
@@ -33,6 +34,8 @@ fn defaults() -> Defaults {
             0x63_6366, 0xE0_5A5A, 0xF0_A04B, 0xE5_B93C, 0x4F_C785, 0x42_BDB3, 0x5E_9FF0, 0x7B_7FF0,
             0xA9_8CF0, 0xE8_8CC4, 0x8E_8E93, 0xAC_8E68, 0x4C_B8E8, 0x9C_C244,
         ],
+        adjustment_name: "Adjustment".into(),
+        adjustment_icon: 169,
     }
 }
 
@@ -440,6 +443,29 @@ fn insights_add_up() {
         (i.changes[0].now_cents, i.changes[0].before_cents),
         (99_900, 59_900)
     );
+    assert_eq!(i.spent_before.map(|m| m.cents), Some(59_900));
+    assert_eq!(i.income_before.map(|m| m.cents), Some(500_000));
+    assert_eq!(t.insights(Period::All, day(6, 15)).spent_before, None);
+
+    // June 2025 starts on a Sunday: five Sundays and Mondays, four of the
+    // rest. Tuesday the 10th, Sunday the 15th, Friday the 20th.
+    let week: Vec<(u8, i64, i64)> = i
+        .by_weekday
+        .iter()
+        .map(|w| (w.weekday, w.total.cents, w.average.cents))
+        .collect();
+    assert_eq!(
+        week,
+        [
+            (1, 0, 0),
+            (2, 30_000, 7_500),
+            (3, 0, 0),
+            (4, 0, 0),
+            (5, 50_000, 12_500),
+            (6, 0, 0),
+            (7, 19_900, 3_980)
+        ]
+    );
 
     let names: Vec<(&str, i64, u32)> = i
         .top_names
@@ -503,6 +529,235 @@ fn colors_in_use_stay() {
     let w = t.add_wallet("Old".into(), 1, 15, false, 0).unwrap();
     t.archive_wallet(w).unwrap();
     assert_eq!(t.delete_color(15), Err(BookError::ColorInUse));
+    drop(t);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Rent on the 31st since October 2026: one movement per month up to
+/// today, each on its own day (the month's last when it has no 31st), each
+/// with its own name; then edited, notified and stopped.
+#[test]
+#[allow(clippy::too_many_lines)] // One story, told in order.
+fn repeating_movements() {
+    let dir = std::env::temp_dir().join(format!("tally-recurring-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    let today = t.today();
+    let october = Day {
+        year: 2026,
+        month: 10,
+        day: 1,
+    };
+
+    let mut rent = input(MoveKind::Expense, 500_000, october);
+    rent.name = "Rent".into();
+    rent.category = Some(2);
+    let plan = RecurringInput {
+        movement: rent,
+        repeats: Repeat::Months { every: 1, day: 31 },
+        until: None,
+        notify: false,
+        hour: 9,
+        minute: 0,
+    };
+    let mut bad = plan.clone();
+    bad.movement.amount_cents = 0;
+    assert_eq!(t.add_recurring(bad), Err(BookError::InvalidAmount));
+    let i = t.add_recurring(plan.clone()).unwrap();
+
+    // Oct 31, Nov 30, and every month's last day up to today.
+    let made: Vec<_> = t
+        .days(Period::All, today)
+        .into_iter()
+        .flat_map(|d| d.movements)
+        .collect();
+    assert!(made.len() >= 2);
+    assert!(
+        made.iter()
+            .all(|m| m.recurring == Some(i) && m.name == "Rent")
+    );
+    let first = made.last().unwrap();
+    assert_eq!((first.date.month, first.date.day), (10, 31));
+    assert_eq!(
+        (
+            made[made.len() - 2].date.month,
+            made[made.len() - 2].date.day
+        ),
+        (11, 30)
+    );
+    assert_eq!(t.balance(), -500_000 * i64::try_from(made.len()).unwrap());
+    // Nothing more is due until its next day.
+    assert_eq!(t.catch_up().unwrap(), 0);
+
+    let listed = t.recurring();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].repeats, Repeat::Months { every: 1, day: 31 });
+    assert_eq!(listed[0].movement.name, "Rent");
+    let next = listed[0].movement.date;
+    assert!((next.year, next.month, next.day) > (today.year, today.month, today.day));
+
+    // Renaming one made movement leaves the others and the schedule.
+    let mut one = t.movement_input(first.index).unwrap();
+    one.name = "October rent".into();
+    t.update_movement(first.index, one).unwrap();
+    assert_eq!(t.recurring_input(i).unwrap().movement.name, "Rent");
+    let again = t.days(Period::All, today);
+    let renamed = again
+        .iter()
+        .flat_map(|d| &d.movements)
+        .filter(|m| m.name == "Rent")
+        .count();
+    assert_eq!(renamed, made.len() - 1);
+    assert!(
+        again
+            .iter()
+            .flat_map(|d| &d.movements)
+            .all(|m| m.recurring == Some(i))
+    );
+
+    // Notified at 8:15; then the amount changes from its next day on.
+    t.set_recurring_notify(i, true, 8, 15).unwrap();
+    let up = t.upcoming(3);
+    assert_eq!(up.len(), 3);
+    assert_eq!(
+        (up[0].recurring, up[0].date, up[0].hour, up[0].minute),
+        (i, next, 8, 15)
+    );
+    let mut edit = t.recurring_input(i).unwrap();
+    assert!(edit.notify);
+    edit.movement.amount_cents = 550_000;
+    t.update_recurring(i, edit).unwrap();
+    assert_eq!(t.recurring()[0].movement.amount_cents, 550_000);
+    assert_eq!(t.recurring()[0].movement.date, next);
+
+    // Stopped: gone from the list and from the notifications; its
+    // movements stay.
+    assert_eq!(t.made_by(first.index), Some(i));
+    t.stop_recurring(i).unwrap();
+    assert_eq!(t.made_by(first.index), None);
+    assert_eq!(t.recurring(), Vec::new());
+    assert_eq!(t.upcoming(10), Vec::new());
+    assert_eq!(
+        t.days(Period::All, today)
+            .iter()
+            .map(|d| d.movements.len())
+            .sum::<usize>(),
+        made.len()
+    );
+
+    // One that ends before it falls again stops by itself.
+    let mut weekly = plan;
+    weekly.movement.date = today;
+    weekly.repeats = Repeat::Weeks {
+        every: 1,
+        weekday: 0,
+    };
+    weekly.until = Some(today);
+    let w = t.add_recurring(weekly).unwrap();
+    assert_eq!(t.recurring(), Vec::new());
+    let on_today = t.days(Period::Day, today)[0]
+        .movements
+        .iter()
+        .filter(|m| m.recurring == Some(w))
+        .count();
+    assert_eq!(on_today, 1);
+
+    // Everything is in the backup.
+    let saved = t.backup().unwrap();
+    t.restore(saved).unwrap();
+    assert_eq!(t.recurring_input(i).unwrap().movement.amount_cents, 550_000);
+    drop(t);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// 100 a day from tomorrow, and a stopped one that never counts: the rest of
+/// the month adds 100 for each day left.
+#[test]
+fn coming_this_month() {
+    let dir = std::env::temp_dir().join(format!("tally-coming-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    let today = t.today();
+    let tomorrow = t.shift_period(Period::Day, today, 1);
+    t.add_movement(input(MoveKind::Income, 50_000, today))
+        .unwrap();
+
+    let daily = |kind, date| RecurringInput {
+        movement: input(kind, 10_000, date),
+        repeats: Repeat::Days { every: 1 },
+        until: None,
+        notify: false,
+        hour: 9,
+        minute: 0,
+    };
+    t.add_recurring(daily(MoveKind::Income, tomorrow)).unwrap();
+    let stopped = t.add_recurring(daily(MoveKind::Expense, tomorrow)).unwrap();
+    t.stop_recurring(stopped).unwrap();
+
+    let c = t.coming();
+    let last = t.period_range(Period::Month, today).unwrap()[1];
+    assert_eq!(c.last, last);
+    let left = i64::from(last.day - today.day);
+    assert_eq!(c.movements.len(), usize::try_from(left).unwrap());
+    assert!(c.movements.iter().all(|m| m.amount_cents == 10_000));
+    if let Some(m) = c.movements.first() {
+        assert_eq!(m.date, tomorrow);
+    }
+    assert_eq!(c.balance.cents, 50_000);
+    assert_eq!(c.expected.cents, 50_000 + 10_000 * left);
+    drop(t);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn balance_adjustments() {
+    let dir = std::env::temp_dir().join(format!("tally-adjust-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    let today = t.today();
+    let fund = t.add_wallet("Fund".into(), 7, 4, true, 38_200).unwrap();
+
+    // 382 grew to 428: 46 of income in "Adjustment", of type Other.
+    let up = t.adjust_wallet(fund, 42_800).unwrap().unwrap();
+    assert_eq!(
+        t.wallets()
+            .iter()
+            .find(|w| w.index == fund)
+            .unwrap()
+            .balance_cents,
+        42_800
+    );
+    let m = t.movement_input(up).unwrap();
+    assert_eq!(
+        (m.kind, m.amount_cents, m.out_of_budget),
+        (MoveKind::Income, 4_600, false)
+    );
+    let adjustment = m.category.unwrap();
+    let c = t
+        .categories()
+        .into_iter()
+        .find(|c| c.index == adjustment)
+        .unwrap();
+    assert_eq!((c.name.as_str(), c.group, c.icon), ("Adjustment", 0, 169));
+    assert_eq!(t.adjust_wallet(fund, 42_800).unwrap(), None);
+
+    // Down: an expense, in the same category, out of budgets if asked.
+    t.set_adjustments_out_of_budget(true).unwrap();
+    assert!(t.adjustments_out_of_budget());
+    let down = t.adjust_wallet(fund, 40_000).unwrap().unwrap();
+    let m = t.movement_input(down).unwrap();
+    assert_eq!(
+        (m.kind, m.amount_cents, m.out_of_budget),
+        (MoveKind::Expense, 2_800, true)
+    );
+    assert_eq!(m.category, Some(adjustment));
+    assert_eq!(t.days(Period::Day, today)[0].total_cents, 4_600 - 2_800);
+
+    // Archived, it is made again.
+    t.archive_category(adjustment).unwrap();
+    let again = t.adjust_wallet(fund, 41_000).unwrap().unwrap();
+    assert_ne!(t.movement_input(again).unwrap().category, Some(adjustment));
+    assert_eq!(t.adjust_wallet(99, 0), Err(BookError::NotFound));
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -5,6 +5,7 @@ import SwiftUI
 /// user chose (kept in this device's preferences).
 enum InsightCard: String, CaseIterable, Identifiable {
     case summary, byType, changes, flow, netWorth, savingsRate, subscriptions, topNames, calendar
+    case coming, weekdays
 
     var id: String { rawValue }
 
@@ -19,6 +20,8 @@ enum InsightCard: String, CaseIterable, Identifiable {
         case .subscriptions: "Subscriptions"
         case .topNames: "Where it goes"
         case .calendar: "Spending by day"
+        case .coming: "Rest of the month"
+        case .weekdays: "Spending by weekday"
         }
     }
 }
@@ -103,7 +106,7 @@ struct InsightsView: View {
     private func cardView(_ card: InsightCard, _ i: Insights) -> some View {
         switch card {
         case .summary:
-            Section { Summary(insights: i) }
+            Section { Summary(insights: i, planned: store.plannedSpending) }
         case .byType:
             if !i.byGroup.isEmpty {
                 Section(card.title) { ByGroupChart(insights: i, open: $openGroup) }
@@ -133,7 +136,31 @@ struct InsightsView: View {
                 Section(card.title) { TopNames(list: i.topNames) }
             }
         case .calendar:
-            Section(card.title) { SpendingCalendar(days: i.days) }
+            Section {
+                SpendingCalendar(days: i.days)
+            } header: {
+                Text(card.title)
+            } footer: {
+                Text("Tap a day to see its movements.")
+            }
+        case .coming:
+            if let coming = store.coming {
+                Section {
+                    ComingList(coming: coming)
+                } header: {
+                    Text(card.title)
+                } footer: {
+                    Text("Your repeating movements from tomorrow to the end of the month.")
+                }
+            }
+        case .weekdays:
+            Section {
+                WeekdayChart(days: i.byWeekday)
+            } header: {
+                Text(card.title)
+            } footer: {
+                Text("What you spend on each day of the week, on average, in this period.")
+            }
         }
     }
 
@@ -177,21 +204,33 @@ struct InsightsLayoutButton: View {
     }
 }
 
-/// Spent and earned in the period, and where spending is headed.
+/// Spent and earned in the period against the one before, and where
+/// spending is headed against the month's budget.
 private struct Summary: View {
+    @Environment(Store.self) private var store
     let insights: Insights
+    /// The month's planned expenses, when the period is a month.
+    let planned: Int64?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Spent").font(.subheadline).foregroundStyle(.secondary)
                     Text(insights.spent.text).font(.title2.bold()).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    if let before = insights.spentBefore {
+                        Versus(now: insights.spent.cents, before: before.cents, upIsGood: false)
+                    }
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("Income").font(.subheadline).foregroundStyle(.secondary)
                     Text(insights.income.text).font(.title2.bold()).monospacedDigit().foregroundStyle(.green)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    if let before = insights.incomeBefore {
+                        Versus(now: insights.income.cents, before: before.cents, upIsGood: true)
+                    }
                 }
             }
             if insights.saved.cents != 0 {
@@ -205,6 +244,19 @@ private struct Summary: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("At this pace you will spend \(projected.text) by the end of the period.")
                         .font(.subheadline)
+                    if let planned, planned > 0 {
+                        let over = projected.cents - planned
+                        let budget = store.book.formatMoney(cents: planned)
+                        Group {
+                            if over > 0 {
+                                Text("\(store.book.formatMoney(cents: over)) over your budget of \(budget).")
+                            } else {
+                                Text("\(store.book.formatMoney(cents: -over)) under your budget of \(budget).")
+                            }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(over > 0 ? Color.red : Color.green)
+                    }
                     // A share for drawing, not money.
                     Bar(
                         fraction: Double(insights.daysElapsed) / Double(max(insights.daysTotal, 1)),
@@ -219,23 +271,83 @@ private struct Summary: View {
     }
 }
 
-/// A donut of spending by type; tapping a type below shows its categories.
+/// Up or down against the period before, in whole percent: green when it
+/// is good news.
+private struct Versus: View {
+    let now: Int64
+    let before: Int64
+    let upIsGood: Bool
+
+    var body: some View {
+        if before > 0 {
+            let delta = now - before
+            let good: Bool? = delta == 0 ? nil : (delta > 0) == upIsGood
+            HStack(spacing: 3) {
+                Image(systemName: delta > 0 ? "arrow.up" : delta < 0 ? "arrow.down" : "equal")
+                Text("\((abs(delta) * 100 + before / 2) / before)% vs. before")
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(good == nil ? Color.secondary : good == true ? Color.green : Color.red)
+        }
+    }
+}
+
+/// A donut of spending by type, with the total in its middle; tapping a
+/// type, on the chart or below it, shows its categories.
 private struct ByGroupChart: View {
     @Environment(Store.self) private var store
     let insights: Insights
     @Binding var open: UInt8?
 
+    /// The donut's hole, as a share of its size.
+    private let hole = 0.62
+
     var body: some View {
+        let picked = insights.byGroup.first { $0.group == open }
         Chart(insights.byGroup, id: \.group) { share in
             SectorMark(
                 angle: .value("Spent", Self.amount(share.spent.cents)),
-                innerRadius: .ratio(0.62),
+                innerRadius: .ratio(hole),
                 angularInset: 1.5)
                 .cornerRadius(4)
                 .foregroundStyle(store.groupColor(share.group))
                 .opacity(open == nil || open == share.group ? 1 : 0.35)
         }
         .chartLegend(.hidden)
+        .chartBackground { proxy in
+            GeometryReader { geo in
+                if let frame = proxy.plotFrame {
+                    let rect = geo[frame]
+                    VStack(spacing: 2) {
+                        Text(picked.map { store.groupName($0.group) } ?? String(localized: "Spent"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(picked?.spent.text ?? insights.spent.text)
+                            .font(.headline)
+                            .monospacedDigit()
+                        if let picked {
+                            Text(Self.percent(picked.spent.cents, of: insights.spent.cents))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .frame(width: min(rect.width, rect.height) * hole * 0.8)
+                    .position(x: rect.midX, y: rect.midY)
+                }
+            }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                Rectangle().fill(.clear).contentShape(Rectangle())
+                    .onTapGesture { location in
+                        guard let frame = proxy.plotFrame else { return }
+                        let group = tapped(location, in: geo[frame])
+                        withAnimation(.snappy) { open = open == group ? nil : group }
+                    }
+            }
+        }
         .frame(height: 220)
         .padding(.vertical, 8)
         ForEach(insights.byGroup, id: \.group) { share in
@@ -272,6 +384,28 @@ private struct ByGroupChart: View {
                 }
             }
         }
+    }
+
+    /// The type under a tap at `point`, on a donut drawn in `rect` from the
+    /// top and clockwise; `nil` in its hole or outside it.
+    private func tapped(_ point: CGPoint, in rect: CGRect) -> UInt8? {
+        let dx = point.x - rect.midX, dy = point.y - rect.midY
+        let radius = min(rect.width, rect.height) / 2
+        let distance = (dx * dx + dy * dy).squareRoot()
+        guard distance <= radius, distance >= radius * hole else { return nil }
+        var angle = Double(atan2(dx, -dy))
+        if angle < 0 { angle += 2 * Double.pi }
+        // Where on the way round, against the shares added up (a share for
+        // drawing, not money).
+        let total = insights.byGroup.reduce(Int64(0)) { $0 + $1.spent.cents }
+        guard total > 0 else { return nil }
+        let at = Int64(Double(total) * angle / (2 * Double.pi))
+        var sum: Int64 = 0
+        for share in insights.byGroup {
+            sum += share.spent.cents
+            if at < sum { return share.group }
+        }
+        return insights.byGroup.last?.group
     }
 
     /// For drawing only: charts take floating point.
@@ -316,9 +450,12 @@ private struct ChangeRow: View {
     }
 }
 
-/// Twelve months of income and expenses, side by side.
+/// Twelve months of income and expenses, side by side; tapping a month
+/// shows its numbers.
 private struct MonthsChart: View {
+    @Environment(Store.self) private var store
     let months: [MonthFlow]
+    @State private var selected: Date?
 
     private struct Point: Identifiable {
         let id: String
@@ -329,15 +466,33 @@ private struct MonthsChart: View {
 
     private var points: [Point] {
         months.flatMap { m -> [Point] in
-            let date = Calendar.current.date(from: DateComponents(year: Int(m.year), month: Int(m.month), day: 1)) ?? .now
+            let date = monthDate(m)
             return [
-                Point(id: "\(m.year)-\(m.month)-i", month: date, key: "income", amount: Double(m.incomeCents) / 100),
-                Point(id: "\(m.year)-\(m.month)-e", month: date, key: "expense", amount: Double(m.expenseCents) / 100),
+                Point(id: "\(m.year)-\(m.month)-i", month: date, key: "income", amount: amount(m.incomeCents)),
+                Point(id: "\(m.year)-\(m.month)-e", month: date, key: "expense", amount: amount(m.expenseCents)),
             ]
         }
     }
 
     var body: some View {
+        if let shown = months.first(where: { monthDate($0) == selected }) ?? months.last {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(monthDate(shown).formatted(.dateTime.month(.wide).year()))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 16) {
+                    Label { Text(store.book.formatMoney(cents: shown.incomeCents)) } icon: {
+                        Circle().fill(.green).frame(width: 10, height: 10)
+                    }
+                    Label { Text(store.book.formatMoney(cents: shown.expenseCents)) } icon: {
+                        Circle().fill(.red).frame(width: 10, height: 10)
+                    }
+                }
+                .font(.headline.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            }
+        }
         Chart(points) { p in
             BarMark(
                 x: .value("Month", p.month, unit: .month),
@@ -345,6 +500,7 @@ private struct MonthsChart: View {
                 .foregroundStyle(by: .value("Kind", p.key))
                 .position(by: .value("Kind", p.key))
                 .cornerRadius(3)
+                .opacity(selected == nil || selected == p.month ? 1 : 0.35)
         }
         .chartForegroundStyleScale(["income": Color.green, "expense": Color.red])
         .chartLegend(.hidden)
@@ -353,6 +509,7 @@ private struct MonthsChart: View {
                 AxisValueLabel(format: .dateTime.month(.narrow))
             }
         }
+        .monthTaps(months, $selected)
         .frame(height: 220)
         .padding(.vertical, 8)
         HStack(spacing: 16) {
@@ -373,36 +530,84 @@ private func monthDate(_ m: MonthFlow) -> Date {
     Calendar.current.date(from: DateComponents(year: Int(m.year), month: Int(m.month), day: 1)) ?? .now
 }
 
-/// Every wallet added up at each month's end.
+extension View {
+    /// Tapping a chart over `months` picks the month under the finger (its
+    /// first day); tapping it again, or outside the months, lets it go.
+    fileprivate func monthTaps(_ months: [MonthFlow], _ selected: Binding<Date?>) -> some View {
+        chartOverlay { proxy in
+            GeometryReader { geo in
+                Rectangle().fill(.clear).contentShape(Rectangle())
+                    .onTapGesture { location in
+                        var picked: Date?
+                        if let frame = proxy.plotFrame,
+                           let date: Date = proxy.value(atX: location.x - geo[frame].origin.x),
+                           let m = months.first(where: {
+                               Calendar.current.isDate(monthDate($0), equalTo: date, toGranularity: .month)
+                           }) {
+                            picked = monthDate(m)
+                        }
+                        withAnimation(.snappy) {
+                            selected.wrappedValue = selected.wrappedValue == picked ? nil : picked
+                        }
+                    }
+            }
+        }
+    }
+}
+
+/// Every wallet added up at each month's end; tapping a month shows it.
 private struct NetWorthChart: View {
     @Environment(Store.self) private var store
     let months: [MonthFlow]
+    @State private var selected: Date?
 
     var body: some View {
-        if let last = months.last {
-            let first = months.first?.netWorthCents ?? 0
-            let change = last.netWorthCents - first
+        if let first = months.first,
+           let shown = months.first(where: { monthDate($0) == selected }) ?? months.last {
+            let change = shown.netWorthCents - first.netWorthCents
             HStack(alignment: .firstTextBaseline) {
-                Text(store.book.formatMoney(cents: last.netWorthCents))
-                    .font(.title2.bold())
-                    .monospacedDigit()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.book.formatMoney(cents: shown.netWorthCents))
+                        .font(.title2.bold())
+                        .monospacedDigit()
+                    Text(monthDate(shown).formatted(.dateTime.month(.wide).year()))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
-                Text(verbatim: (change >= 0 ? "+" : "") + store.book.formatMoney(cents: change))
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(change >= 0 ? Color.green : Color.red)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(verbatim: (change >= 0 ? "+" : "") + store.book.formatMoney(cents: change))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(change >= 0 ? Color.green : Color.red)
+                    Text("since \(monthDate(first).formatted(.dateTime.month(.abbreviated).year()))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            Chart(months, id: \.month) { m in
-                AreaMark(x: .value("Month", monthDate(m), unit: .month), y: .value("Net worth", amount(m.netWorthCents)))
-                    .foregroundStyle(store.accent.opacity(0.2))
-                LineMark(x: .value("Month", monthDate(m), unit: .month), y: .value("Net worth", amount(m.netWorthCents)))
-                    .foregroundStyle(store.accent)
-                    .interpolationMethod(.monotone)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            Chart {
+                ForEach(months, id: \.month) { m in
+                    AreaMark(x: .value("Month", monthDate(m), unit: .month), y: .value("Net worth", amount(m.netWorthCents)))
+                        .foregroundStyle(store.accent.opacity(0.2))
+                    LineMark(x: .value("Month", monthDate(m), unit: .month), y: .value("Net worth", amount(m.netWorthCents)))
+                        .foregroundStyle(store.accent)
+                        .interpolationMethod(.monotone)
+                }
+                if selected != nil {
+                    PointMark(
+                        x: .value("Month", monthDate(shown), unit: .month),
+                        y: .value("Net worth", amount(shown.netWorthCents)))
+                        .foregroundStyle(store.accent)
+                        .symbolSize(80)
+                }
             }
             .chartXAxis {
                 AxisMarks(values: .stride(by: .month, count: 2)) { _ in
                     AxisValueLabel(format: .dateTime.month(.narrow))
                 }
             }
+            .monthTaps(months, $selected)
             .frame(height: 180)
             .padding(.vertical, 8)
         }
@@ -410,8 +615,10 @@ private struct NetWorthChart: View {
 }
 
 /// What share of each month's income was kept: income less expenses.
+/// Tapping a month shows its rate.
 private struct SavingsRateChart: View {
     let months: [MonthFlow]
+    @State private var selected: Date?
 
     private struct RatePoint {
         let month: Date
@@ -426,14 +633,14 @@ private struct SavingsRateChart: View {
 
     var body: some View {
         let rated = months.compactMap { m in rate(m).map { RatePoint(month: monthDate(m), rate: $0) } }
-        if let latest = rated.last {
+        if let shown = rated.first(where: { $0.month == selected }) ?? rated.last {
             HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: "\(latest.rate)%")
+                Text(verbatim: "\(shown.rate)%")
                     .font(.title2.bold())
                     .monospacedDigit()
-                    .foregroundStyle(latest.rate >= 0 ? Color.green : Color.red)
+                    .foregroundStyle(shown.rate >= 0 ? Color.green : Color.red)
                 Spacer()
-                Text(latest.month.formatted(.dateTime.month(.wide)))
+                Text(shown.month.formatted(.dateTime.month(.wide).year()))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -441,17 +648,128 @@ private struct SavingsRateChart: View {
                 BarMark(x: .value("Month", p.month, unit: .month), y: .value("Rate", Double(p.rate)))
                     .foregroundStyle(p.rate >= 0 ? Color.green : Color.red)
                     .cornerRadius(3)
+                    .opacity(selected == nil || selected == p.month ? 1 : 0.35)
             }
             .chartXAxis {
                 AxisMarks(values: .stride(by: .month, count: 2)) { _ in
                     AxisValueLabel(format: .dateTime.month(.narrow))
                 }
             }
+            .monthTaps(months.filter { $0.incomeCents > 0 }, $selected)
             .frame(height: 160)
             .padding(.vertical, 8)
         } else {
             Text("No income in these months.").foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Spending on each day of the week, on average; tapping a day shows it.
+private struct WeekdayChart: View {
+    @Environment(Store.self) private var store
+    let days: [WeekdaySpend]
+    @State private var selected: UInt8?
+
+    /// "Mon" for 1 up to "Sun" for 7.
+    private func name(_ weekday: UInt8) -> String {
+        Calendar.current.shortStandaloneWeekdaySymbols[Int(weekday) % 7]
+    }
+
+    var body: some View {
+        if let shown = days.first(where: { $0.weekday == selected })
+            ?? days.max(by: { $0.average.cents < $1.average.cents }),
+            days.contains(where: { $0.total.cents > 0 }) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Calendar.current.standaloneWeekdaySymbols[Int(shown.weekday) % 7].localizedCapitalized)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(shown.average.text).font(.title2.bold()).monospacedDigit()
+                    Text("on average").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(shown.total.text).font(.subheadline).monospacedDigit()
+                    Text("in total").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            Chart(days, id: \.weekday) { d in
+                BarMark(x: .value("Day", name(d.weekday)), y: .value("Average", amount(d.average.cents)))
+                    .foregroundStyle(store.accent)
+                    .cornerRadius(3)
+                    .opacity(selected == nil || selected == d.weekday ? 1 : 0.35)
+            }
+            .chartOverlay { proxy in
+                GeometryReader { geo in
+                    Rectangle().fill(.clear).contentShape(Rectangle())
+                        .onTapGesture { location in
+                            var picked: UInt8?
+                            if let frame = proxy.plotFrame,
+                               let label: String = proxy.value(atX: location.x - geo[frame].origin.x) {
+                                picked = days.first { name($0.weekday) == label }?.weekday
+                            }
+                            withAnimation(.snappy) { selected = selected == picked ? nil : picked }
+                        }
+                }
+            }
+            .frame(height: 160)
+            .padding(.vertical, 8)
+        } else {
+            Text("No spending in this period.").foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The repeating movements still to come this month, and the balance they
+/// leave at its end.
+private struct ComingList: View {
+    @Environment(Store.self) private var store
+    let coming: Coming
+
+    /// How many show before "and N more".
+    private let shown = 8
+
+    var body: some View {
+        let change = coming.expected.cents - coming.balance.cents
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Now").font(.subheadline).foregroundStyle(.secondary)
+                Text(coming.balance.text).font(.title3.bold()).monospacedDigit()
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(coming.last.date.formatted(.dateTime.day().month(.abbreviated)))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text(coming.expected.text)
+                    .font(.title3.bold())
+                    .monospacedDigit()
+                    .foregroundStyle(change > 0 ? Color.green : change < 0 ? Color.red : Color.primary)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .padding(.vertical, 4)
+        if coming.movements.isEmpty {
+            Text("Nothing repeats before the month ends.").foregroundStyle(.secondary)
+        } else {
+            ForEach(Array(coming.movements.prefix(shown).enumerated()), id: \.offset) { _, m in
+                MovementRow(movement: m, detail: Self.when(m.date))
+            }
+            if coming.movements.count > shown {
+                Text("And \(coming.movements.count - shown) more")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// "Tomorrow", or "Friday, Dec 18".
+    static func when(_ day: Day) -> String {
+        if Calendar.current.isDateInTomorrow(day.date) { return String(localized: "Tomorrow") }
+        return DayHeader.title(of: day)
     }
 }
 
@@ -514,8 +832,10 @@ private struct TopNames: View {
 }
 
 /// The month as a calendar: the more spent on a day, the stronger its red.
+/// Tapping a day opens its movements.
 private struct SpendingCalendar: View {
     @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
     let days: [DaySpend]
 
     /// Weeks start on Monday (2, as `Calendar` counts from Sunday).
@@ -543,13 +863,21 @@ private struct SpendingCalendar: View {
                     ForEach(days, id: \.day) { d in
                         // A share for drawing, not money.
                         let heat = Double(d.cents) / Double(most)
-                        Text(verbatim: "\(d.day.day)")
-                            .font(.caption.monospacedDigit())
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                            .background(
-                                d.cents > 0 ? Color.red.opacity(0.15 + 0.7 * heat) : Color.primary.opacity(0.05),
-                                in: RoundedRectangle(cornerRadius: 8))
-                            .accessibilityLabel(Text(verbatim: "\(d.day.day): \(store.book.formatMoney(cents: d.cents))"))
+                        Button {
+                            nav.sheet = .dayMovements(d.day)
+                        } label: {
+                            Text(verbatim: "\(d.day.day)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(Color.primary)
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .background(
+                                    d.cents > 0 ? Color.red.opacity(0.15 + 0.7 * heat) : Color.primary.opacity(0.05),
+                                    in: RoundedRectangle(cornerRadius: 8))
+                                .contentShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                        // Plain: in a list row, each day is its own button.
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: "\(d.day.day): \(store.book.formatMoney(cents: d.cents))"))
                     }
                 }
             }

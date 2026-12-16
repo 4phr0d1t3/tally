@@ -36,6 +36,23 @@ pub(crate) fn timestamp_on(date: NaiveDate) -> i64 {
         .map_or_else(now, |t| t.timestamp())
 }
 
+/// A Unix time on `date` at `hour:minute`, local time; where that hour does
+/// not exist (the clock jumps forward), as `timestamp_on` does.
+pub(crate) fn timestamp_at(date: NaiveDate, hour: u8, minute: u8) -> i64 {
+    date.and_hms_opt(u32::from(hour), u32::from(minute), 0)
+        .and_then(|t| t.and_local_timezone(Local).earliest())
+        .map_or_else(|| timestamp_on(date), |t| t.timestamp())
+}
+
+/// Days since 1970-01-01, as the files keep days.
+pub(crate) fn day_number(day: NaiveDate) -> i32 {
+    i32::try_from((day - NaiveDate::default()).num_days()).unwrap_or(i32::MAX)
+}
+
+pub(crate) fn from_day_number(n: i32) -> Option<NaiveDate> {
+    NaiveDate::default().checked_add_signed(chrono::Duration::try_days(i64::from(n))?)
+}
+
 pub(crate) fn to_day(d: NaiveDate) -> Day {
     Day {
         year: d.year(),
@@ -63,6 +80,9 @@ mod tests {
     fn dates_roundtrip() {
         let d = NaiveDate::from_ymd_opt(2024, 2, 29).unwrap();
         assert_eq!(from_day(to_day(d)), Some(d));
+        assert_eq!(day_number(NaiveDate::default()), 0);
+        assert_eq!(from_day_number(day_number(d)), Some(d));
+        assert_eq!(local_date(timestamp_at(d, 9, 30)), d);
         assert_eq!(
             from_day(Day {
                 year: 2025,

@@ -174,8 +174,10 @@ enum Look {
         "person.fill",                 // 166 paying someone
         "printer.fill",                // 167
         "puzzlepiece.fill",            // 168 hobbies
+        "plusminus",                   // 169 balance adjustments
     ]
     static let transferIcon: UInt8 = 35
+    static let adjustmentIcon: UInt8 = 169
 
     /// The colors a new user starts with (0xRRGGBB). Rust keeps the user's
     /// own list from them; wallets and types store a position in it, so
@@ -307,6 +309,8 @@ extension Defaults {
             // Rust's Vec<u8> arrives in Swift as Data. One per group.
             groupColors: Data([10, 11, 6, 2, 9, 1, 8, 3, 5, 12, 13, 4]),
             startingBalanceName: String(localized: "Starting balance"),
-            colors: Look.defaultColors)
+            colors: Look.defaultColors,
+            adjustmentName: String(localized: "Adjustment"),
+            adjustmentIcon: Look.adjustmentIcon)
     }
 }

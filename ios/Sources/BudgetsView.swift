@@ -394,6 +394,32 @@ struct BudgetMovements: View {
     }
 }
 
+/// The movements of one day, from the Insights calendar.
+struct DayMovements: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let day: Day
+
+    var body: some View {
+        let movements = store.book.days(period: .day, anchor: day).flatMap(\.movements)
+        List {
+            ForEach(movements, id: \.index) { MovementRow(movement: $0) }
+        }
+        .overlay {
+            if movements.isEmpty {
+                ContentUnavailableView("No movements", systemImage: "list.bullet")
+            }
+        }
+        .navigationTitle(DayHeader.title(of: day))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close", systemImage: "xmark") { dismiss() }
+            }
+        }
+    }
+}
+
 // MARK: Plan form
 
 /// A category's, or a whole type's, amount in the budget: how much, for

@@ -13,6 +13,7 @@ use crate::dates::{from_day, local_date, to_day, today};
 use crate::error::Result;
 use crate::model::{
     CategoryChange, Day, DaySpend, Insights, Money, MonthFlow, NameSpend, Share, Subscription,
+    WeekdaySpend,
 };
 use crate::period::{self, Period};
 
@@ -68,11 +69,11 @@ impl Book {
             }
         }
 
-        let changes = match period::shift(period, anchor, -1)
+        let before = period::shift(period, anchor, -1)
             .and_then(|b| period::range(period, b, week))
-        {
+            .map(|b| s.flows(Some(b)));
+        let changes = match &before {
             Some(before) => {
-                let before = s.flows(Some(before));
                 let mut changes: Vec<CategoryChange> = (0..=u16::MAX)
                     .zip(now.by_category.iter().zip(&before.by_category))
                     .filter(|(_, (n, b))| **n != 0 || **b != 0)
@@ -91,6 +92,9 @@ impl Book {
         Insights {
             spent: money(now.expense),
             income: money(now.income),
+            spent_before: before.as_ref().map(|b| money(b.expense)),
+            income_before: before.as_ref().map(|b| money(b.income)),
+            by_weekday: s.by_weekday(range, &money),
             saved: money(now.saved),
             by_group,
             by_category,
@@ -346,6 +350,53 @@ impl State {
             .collect();
         found.sort_by_key(|s| std::cmp::Reverse(s.yearly.cents));
         found
+    }
+
+    /// Spending by day of the week over `range` (`None`: since the first
+    /// movement), up to today: the total, and on average per day.
+    fn by_weekday(
+        &self,
+        range: Option<(NaiveDate, NaiveDate)>,
+        money: &dyn Fn(i64) -> Money,
+    ) -> Vec<WeekdaySpend> {
+        let today = today();
+        let (first, last) = range.unwrap_or_else(|| {
+            let first = self
+                .ledger
+                .live()
+                .map(|(_, r)| local_date(r.timestamp))
+                .min()
+                .unwrap_or(today);
+            (first, today)
+        });
+        // A period under way counts up to today; one still to come, whole.
+        let end = if first <= today {
+            last.min(today)
+        } else {
+            last
+        };
+        let mut totals = [0i64; 7];
+        let mut days = [0i64; 7];
+        for d in first.iter_days().take_while(|d| *d <= end) {
+            days[d.weekday().num_days_from_monday() as usize] += 1;
+        }
+        for (_, r) in self.ledger.live() {
+            if r.kind != Kind::Expense || !self.counts(r) {
+                continue;
+            }
+            let day = local_date(r.timestamp);
+            if day >= first && day <= end {
+                totals[day.weekday().num_days_from_monday() as usize] += r.amount_cents;
+            }
+        }
+        (1..=7u8)
+            .zip(totals.iter().zip(&days))
+            .map(|(weekday, (&total, &n))| WeekdaySpend {
+                weekday,
+                total: money(total),
+                average: money(if n > 0 { total / n } else { 0 }),
+            })
+            .collect()
     }
 
     /// Spending on each day of `anchor`'s month.

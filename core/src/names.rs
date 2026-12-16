@@ -50,6 +50,27 @@ impl Names {
         Ok(index)
     }
 
+    /// Adds many names with a single write and returns the index of the
+    /// first; the rest follow it.
+    ///
+    /// # Errors
+    /// As [`Names::add`].
+    pub fn add_all(&mut self, names: &[&str]) -> io::Result<u32> {
+        let first = u32::try_from(self.list.len())
+            .ok()
+            // The last one stays below `NO_NOTE`.
+            .filter(|&i| u32::try_from(names.len()).is_ok_and(|n| i.checked_add(n).is_some()))
+            .ok_or_else(|| io::Error::new(io::ErrorKind::StorageFull, "too many names"))?;
+        let names: Vec<&str> = names.iter().map(|n| store::cut(n, NAME_MAX)).collect();
+        let mut buf = Vec::with_capacity(names.len() * RECORD_SIZE);
+        for name in &names {
+            buf.extend_from_slice(&slot(name));
+        }
+        self.store.write_at(self.list.len(), &buf)?;
+        self.list.extend(names.into_iter().map(str::to_owned));
+        Ok(first)
+    }
+
     /// Replaces the name at `index`.
     ///
     /// # Errors
@@ -78,4 +99,26 @@ fn slot(name: &str) -> [u8; RECORD_SIZE] {
     let mut b = [0u8; RECORD_SIZE];
     b[..name.len()].copy_from_slice(name.as_bytes());
     b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn many_names_in_one_write() {
+        let dir = std::env::temp_dir().join(format!("tally-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("names.tly");
+        let mut n = Names::open(&path).unwrap();
+        assert_eq!(n.add("Rent").unwrap(), 0);
+        let long = "x".repeat(40);
+        assert_eq!(n.add_all(&["Gym", &long]).unwrap(), 1);
+        let n = Names::open(&path).unwrap();
+        assert_eq!(n.get(1), Some("Gym"));
+        assert_eq!(n.get(2).map(str::len), Some(NAME_MAX));
+        assert_eq!(n.get(3), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

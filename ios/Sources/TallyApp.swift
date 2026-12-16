@@ -9,6 +9,7 @@ enum Shared {
 @main
 struct TallyApp: App {
     @State private var opened = Shared.opened
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
@@ -19,6 +20,10 @@ struct TallyApp: App {
                     .modifier(AppLock())
                     .environment(store)
                     .task { await finishPendingTips() }
+                    // Repeating movements due while the app was away.
+                    .onChange(of: phase) { _, now in
+                        if now == .active { store.catchUp() }
+                    }
             case .failure(let error):
                 ContentUnavailableView(
                     "Can't open your data",

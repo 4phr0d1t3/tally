@@ -28,18 +28,23 @@ enum Tab: Hashable, CaseIterable {
 
 /// Pages pushed inside Settings.
 enum Page: Hashable {
-    case categories, appColor, reminders, colors, data
+    case defaults, categories, appColor, reminders, recurring, colors, data
 }
 
 /// The forms, shown as sheets.
 enum Sheet: Identifiable, Hashable {
     case newMovement, editMovement(UInt64)
+    /// A movement that repeats: a new one (repeating every month to start
+    /// with), or one to edit by its index.
+    case newRecurring, recurring(UInt16)
     case newWallet, editWallet(WalletInfo)
     case newCategory, editCategory(CategoryInfo)
     case editGroup(GroupInfo)
     case filters
     /// A category's amount in the budget, and its movements there.
     case plan(PlanTarget), budgetMovements(BudgetLine)
+    /// A day's movements, from the Insights calendar.
+    case dayMovements(Day)
     /// A reminder; `nil` for a new one.
     case reminder(Reminder?)
     /// The tip jar.
@@ -82,6 +87,7 @@ final class Nav {
             switch settingsPath.last {
             case .categories: .newCategory
             case .reminders: .reminder(nil)
+            case .recurring: .newRecurring
             case .colors: .color(nil)
             default: nil
             }
@@ -596,6 +602,8 @@ struct SheetView: View {
             switch sheet {
             case .newMovement: MovementForm(editing: nil)
             case .editMovement(let index): MovementForm(editing: index)
+            case .newRecurring: MovementForm(editing: nil, repeating: true)
+            case .recurring(let index): MovementForm(editing: nil, schedule: index)
             case .newWallet: WalletForm(editing: nil)
             case .editWallet(let wallet): WalletForm(editing: wallet)
             case .newCategory: CategoryForm(editing: nil)
@@ -604,6 +612,7 @@ struct SheetView: View {
             case .filters: FiltersView()
             case .plan(let target): PlanForm(target: target)
             case .budgetMovements(let line): BudgetMovements(line: line)
+            case .dayMovements(let day): DayMovements(day: day)
             case .reminder(let reminder): ReminderForm(editing: reminder)
             case .tips: TipsView()
             case .color(let index): ColorSheet(index: index)

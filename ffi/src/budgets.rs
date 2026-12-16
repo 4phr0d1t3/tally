@@ -9,7 +9,7 @@ use chrono::NaiveDate;
 use tally_core::{Group, Kind, Plan, Record};
 
 use crate::book::{Book, State};
-use crate::dates::{from_day, local_date, to_day, today};
+use crate::dates::{day_number, from_day, local_date, to_day, today};
 use crate::error::{BookError, Result};
 use crate::model::{
     BudgetLine, BudgetSection, BudgetSum, BudgetView, CategorySpend, Day, DayGroup, Money,
@@ -392,12 +392,6 @@ impl State {
         };
         (p.amount_cents - self.budget_flows(first, last).of(target, false)).max(0)
     }
-}
-
-/// Days since 1970-01-01.
-fn day_number(day: NaiveDate) -> i32 {
-    let epoch = NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or_default();
-    i32::try_from((day - epoch).num_days()).unwrap_or(i32::MAX)
 }
 
 /// As the budget file stores it; "all" is no period for an amount, so it is
