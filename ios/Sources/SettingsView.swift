@@ -29,13 +29,13 @@ struct SettingsView: View {
                                 .tag(UInt8(i))
                         }
                     } label: {
-                        SettingsLabel("Currency", symbol: "banknote.fill", color: 0x4FC785)
+                        SettingsLabel("Currency", symbol: "banknote.fill")
                     }
                     .tint(.primary)
                 }
                 Section("Movements") {
                     NavigationLink(value: Page.defaults) {
-                        SettingsLabel("Defaults", symbol: "slider.horizontal.3", color: 0x636366)
+                        SettingsLabel("Defaults", symbol: "slider.horizontal.3")
                     }
                     NavigationLink(value: Page.recurring) {
                         LabeledContent {
@@ -43,17 +43,17 @@ struct SettingsView: View {
                                 Text(verbatim: "\(store.recurring.count)")
                             }
                         } label: {
-                            SettingsLabel("Recurring", symbol: "repeat", color: 0x7B7FF0)
+                            SettingsLabel("Recurring", symbol: "repeat")
                         }
                     }
                     NavigationLink(value: Page.reminders) {
-                        SettingsLabel("Reminders", symbol: "bell.fill", color: 0xE05A5A)
+                        SettingsLabel("Reminders", symbol: "bell.fill")
                     }
                 }
                 Section("Organization") {
                     // Types are edited from their header in Categories.
                     NavigationLink(value: Page.categories) {
-                        SettingsLabel("Categories and types", symbol: "tag.fill", color: 0xF0A04B)
+                        SettingsLabel("Categories and types", symbol: "tag.fill")
                     }
                 }
                 Section("Appearance") {
@@ -63,7 +63,7 @@ struct SettingsView: View {
                                 .fill(store.accent)
                                 .frame(width: 22, height: 22)
                         } label: {
-                            SettingsLabel("App color", symbol: "paintbrush.fill", color: 0x5E9FF0)
+                            SettingsLabel("App color", symbol: "paintbrush.fill")
                         }
                     }
                     NavigationLink(value: Page.colors) {
@@ -77,7 +77,7 @@ struct SettingsView: View {
                                 }
                             }
                         } label: {
-                            SettingsLabel("Colors", symbol: "paintpalette.fill", color: 0xA98CF0)
+                            SettingsLabel("Colors", symbol: "paintpalette.fill")
                         }
                     }
                 }
@@ -93,11 +93,11 @@ struct SettingsView: View {
                                 }
                             })
                     ) {
-                        SettingsLabel(LockCover.title, symbol: "lock.fill", color: 0x42BDB3)
+                        SettingsLabel(LockCover.title, symbol: "lock.fill")
                     }
                     .tint(store.accent)
                     NavigationLink(value: Page.data) {
-                        SettingsLabel("Backup and export", symbol: "externaldrive.fill", color: 0x8E8E93)
+                        SettingsLabel("Backup and export", symbol: "externaldrive.fill")
                     }
                 } header: {
                     Text("Privacy and data")
@@ -137,16 +137,15 @@ struct SettingsView: View {
 }
 
 /// A row's name after its icon, as everywhere in the app: a white symbol
-/// in a circle of one of the app's colors.
+/// in a circle, here in the app's color.
 private struct SettingsLabel: View {
+    @Environment(Store.self) private var store
     let title: LocalizedStringKey
     let symbol: String
-    let color: UInt32
 
-    init(_ title: LocalizedStringKey, symbol: String, color: UInt32) {
+    init(_ title: LocalizedStringKey, symbol: String) {
         self.title = title
         self.symbol = symbol
-        self.color = color
     }
 
     var body: some View {
@@ -154,7 +153,7 @@ private struct SettingsLabel: View {
             Glyph(name: symbol, size: 40)
                 .foregroundStyle(.white)
                 .frame(width: 40, height: 40)
-                .background(Color(hex: color), in: Circle())
+                .background(store.accent, in: Circle())
             Text(title)
         }
     }
