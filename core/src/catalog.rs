@@ -166,6 +166,13 @@ impl Item {
         self
     }
 
+    /// Returns a copy back from the archive, as it was before.
+    #[must_use]
+    pub fn unarchived(mut self) -> Self {
+        self.flags &= !FLAG_ARCHIVED;
+        self
+    }
+
     #[must_use]
     pub fn to_bytes(&self) -> [u8; RECORD_SIZE] {
         let mut b = [0u8; RECORD_SIZE];
@@ -294,6 +301,15 @@ impl Catalog {
         self.update(index, item.archived())
     }
 
+    /// Brings the item at `index` back from the archive.
+    ///
+    /// # Errors
+    /// `NotFound` if `index` is out of range, or I/O failures.
+    pub fn unarchive(&mut self, index: u16) -> io::Result<()> {
+        let item = self.get(index).ok_or_else(store::not_found)?.clone();
+        self.update(index, item.unarchived())
+    }
+
     /// The item at `index`, archived or not.
     #[must_use]
     pub fn get(&self, index: u16) -> Option<&Item> {
@@ -307,6 +323,13 @@ impl Catalog {
         (0..=u16::MAX)
             .zip(&self.list)
             .filter(|(_, item)| !item.is_archived())
+    }
+
+    /// The archived items with their indices, in file order.
+    pub fn archived(&self) -> impl Iterator<Item = (u16, &Item)> {
+        (0..=u16::MAX)
+            .zip(&self.list)
+            .filter(|(_, item)| item.is_archived())
     }
 
     /// All items, including archived ones.
@@ -380,6 +403,8 @@ mod tests {
         assert!(back.is_savings() && back.is_archived());
         let back = back.with_savings(false);
         assert!(!back.is_savings() && back.is_archived());
+        let back = back.with_savings(true).unarchived();
+        assert!(back.is_savings() && !back.is_archived());
     }
 
     #[test]

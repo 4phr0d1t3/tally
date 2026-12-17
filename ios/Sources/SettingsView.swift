@@ -29,7 +29,7 @@ struct SettingsView: View {
                                 .tag(UInt8(i))
                         }
                     } label: {
-                        SettingsLabel("Currency", symbol: "banknote.fill")
+                        SettingsLabel("Currency", symbol: "banknote")
                     }
                     .tint(.primary)
                 }
@@ -47,13 +47,13 @@ struct SettingsView: View {
                         }
                     }
                     NavigationLink(value: Page.reminders) {
-                        SettingsLabel("Reminders", symbol: "bell.fill")
+                        SettingsLabel("Reminders", symbol: "bell")
                     }
                 }
                 Section("Organization") {
                     // Types are edited from their header in Categories.
                     NavigationLink(value: Page.categories) {
-                        SettingsLabel("Categories and types", symbol: "tag.fill")
+                        SettingsLabel("Categories and types", symbol: "tag")
                     }
                 }
                 Section("Appearance") {
@@ -63,7 +63,7 @@ struct SettingsView: View {
                                 .fill(store.accent)
                                 .frame(width: 22, height: 22)
                         } label: {
-                            SettingsLabel("App color", symbol: "paintbrush.fill")
+                            SettingsLabel("App color", symbol: "paintbrush")
                         }
                     }
                     NavigationLink(value: Page.colors) {
@@ -77,7 +77,7 @@ struct SettingsView: View {
                                 }
                             }
                         } label: {
-                            SettingsLabel("Colors", symbol: "paintpalette.fill")
+                            SettingsLabel("Colors", symbol: "paintpalette")
                         }
                     }
                 }
@@ -93,11 +93,11 @@ struct SettingsView: View {
                                 }
                             })
                     ) {
-                        SettingsLabel(LockCover.title, symbol: "lock.fill")
+                        SettingsLabel(LockCover.title, symbol: "lock")
                     }
                     .tint(store.accent)
                     NavigationLink(value: Page.data) {
-                        SettingsLabel("Backup and export", symbol: "externaldrive.fill")
+                        SettingsLabel("Backup and export", symbol: "externaldrive")
                     }
                 } header: {
                     Text("Privacy and data")
@@ -136,8 +136,8 @@ struct SettingsView: View {
     }
 }
 
-/// A row's name after its icon, as everywhere in the app: a white symbol
-/// in a circle, here in the app's color.
+/// A row's name after its icon, as in Backup and export: the outline
+/// symbol in the app's color.
 private struct SettingsLabel: View {
     @Environment(Store.self) private var store
     let title: LocalizedStringKey
@@ -149,12 +149,11 @@ private struct SettingsLabel: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Glyph(name: symbol, size: 40)
-                .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .background(store.accent, in: Circle())
+        Label {
             Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(store.accent)
         }
     }
 }
@@ -164,30 +163,40 @@ private struct SettingsLabel: View {
 struct DefaultsPage: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
-    /// Whose defaults show: expenses' or income's.
+    /// Whose defaults show: expenses', income's or transfers'.
     @State private var kind = MoveKind.expense
 
     var body: some View {
         Form {
             Section {
-                // One kind at a time: its category and wallet below.
-                Picker("Kind", selection: $kind) {
-                    Text("Expense").tag(MoveKind.expense)
-                    Text("Income").tag(MoveKind.income)
+                // One kind at a time, with the icons of the movement form:
+                // its category and wallet below, or a transfer's wallets.
+                IconSwitch(kind: $kind)
+                if kind == .transfer {
+                    WalletField(
+                        title: "From", iconAfterName: true,
+                        selection: Binding(
+                            get: { store.defaultTransferWallet },
+                            set: { store.setDefaultWallet(.transfer, $0) }))
+                    .fullSeparator()
+                    WalletField(
+                        title: "To", iconAfterName: true,
+                        selection: Binding(
+                            get: { store.defaultTransferTo },
+                            set: { store.setDefaultTransferTo($0) }))
+                } else {
+                    CategoryField(
+                        title: "Category", iconAfterName: true,
+                        selection: Binding(
+                            get: { kind == .income ? store.defaultIncome : store.defaultExpense },
+                            set: { store.setDefaultCategory(kind, $0) }))
+                    .fullSeparator()
+                    WalletField(
+                        title: "Wallet", iconAfterName: true,
+                        selection: Binding(
+                            get: { kind == .income ? store.defaultIncomeWallet : store.defaultExpenseWallet },
+                            set: { store.setDefaultWallet(kind, $0) }))
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                CategoryField(
-                    title: "Category", iconAfterName: true,
-                    selection: Binding(
-                        get: { kind == .income ? store.defaultIncome : store.defaultExpense },
-                        set: { store.setDefaultCategory(kind, $0) }))
-                .fullSeparator()
-                WalletField(
-                    title: "Wallet", iconAfterName: true,
-                    selection: Binding(
-                        get: { kind == .income ? store.defaultIncomeWallet : store.defaultExpenseWallet },
-                        set: { store.setDefaultWallet(kind, $0) }))
             } footer: {
                 Text("New movements start with them.")
             }
@@ -212,6 +221,8 @@ struct CategoriesView: View {
 
     @State private var search = ""
     @FocusState private var searchFocused: Bool
+    /// The archived category asked about.
+    @State private var unarchiving: CategoryInfo?
 
     /// On the Duo the rail opens the search, the same capsule as everywhere.
     private var query: String { nav.rail ? nav.categoryQuery : search }
@@ -236,6 +247,39 @@ struct CategoriesView: View {
                 } header: {
                     TypeHeader(group: section.group)
                 }
+            }
+            // Archived ones wait at the end, folded, to be brought back.
+            if !store.archivedCategories.isEmpty && search.isEmpty {
+                Section {
+                    DisclosureGroup {
+                        ForEach(store.archivedCategories, id: \.index) { c in
+                            Button {
+                                unarchiving = c
+                            } label: {
+                                // Faded: out of the list until brought back.
+                                HStack(spacing: 12) {
+                                    Badge(icon: c.icon, color: store.groupColor(c.group))
+                                    Text(c.name)
+                                }
+                                .opacity(0.6)
+                            }
+                            .tint(.primary)
+                        }
+                    } label: {
+                        LabeledContent("Archived") {
+                            Text(verbatim: "\(store.archivedCategories.count)")
+                        }
+                    }
+                }
+            }
+        }
+        .confirmationDialog(
+            Text(verbatim: unarchiving?.name ?? ""),
+            isPresented: Binding(get: { unarchiving != nil }, set: { if !$0 { unarchiving = nil } }),
+            titleVisibility: .visible, presenting: unarchiving
+        ) { c in
+            Button("Unarchive") {
+                _ = store.run { try $0.unarchiveCategory(index: c.index) }
             }
         }
         .overlay {

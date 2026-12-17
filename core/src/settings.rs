@@ -16,7 +16,9 @@
 //! | 15     | lock             | u8: 1 asks for Face ID, Touch ID or the passcode on opening |
 //! | 16..18 | adjustments      | u16: 1 + the category of balance adjustments; 0 none yet |
 //! | 18     | adjustments out  | u8: 1 adjustments start out of budgets |
-//! | 19..32 | reserved         | zero                                  |
+//! | 19..21 | transfer from    | u16: 1 + the wallet new transfers leave; 0 none |
+//! | 21..23 | transfer to      | u16: 1 + the wallet new transfers reach; 0 none |
+//! | 23..32 | reserved         | zero                                  |
 //!
 //! These were reserved bytes before, so older files read as category 0
 //! ("Other") and wallet 0 for both, and the system's accent.
@@ -47,6 +49,8 @@ const INCOME_WALLET: usize = 13;
 const LOCK: usize = 15;
 const ADJUSTMENTS: usize = 16;
 const ADJUSTMENTS_OUT: usize = 18;
+const TRANSFER_FROM: usize = 19;
+const TRANSFER_TO: usize = 21;
 /// `accent` for the user's own color.
 pub const OWN_ACCENT: u8 = 255;
 
@@ -204,6 +208,21 @@ impl Settings {
         self.set(ADJUSTMENTS_OUT, u8::from(out))
     }
 
+    /// The wallet new transfers reach if `to`, else the one they leave;
+    /// `None` until the user picks one.
+    #[must_use]
+    pub fn transfer_wallet(&self, to: bool) -> Option<u16> {
+        let at = if to { TRANSFER_TO } else { TRANSFER_FROM };
+        u16::from_le_bytes([self.slot[at], self.slot[at + 1]]).checked_sub(1)
+    }
+
+    /// # Errors
+    /// I/O failures; on error nothing changes in memory.
+    pub fn set_transfer_wallet(&mut self, to: bool, wallet: u16) -> io::Result<()> {
+        let at = if to { TRANSFER_TO } else { TRANSFER_FROM };
+        self.write(at, &wallet.saturating_add(1).to_le_bytes())
+    }
+
     fn set(&mut self, byte: usize, value: u8) -> io::Result<()> {
         self.write(byte, &[value])
     }
@@ -247,7 +266,17 @@ mod tests {
         assert!(!s.adjustments_out_of_budget());
         s.set_adjustment_category(0).unwrap();
         s.set_adjustments_out_of_budget(true).unwrap();
+        assert_eq!(
+            (s.transfer_wallet(false), s.transfer_wallet(true)),
+            (None, None)
+        );
+        s.set_transfer_wallet(false, 0).unwrap();
+        s.set_transfer_wallet(true, 4).unwrap();
         let s = Settings::open(&path).unwrap();
+        assert_eq!(
+            (s.transfer_wallet(false), s.transfer_wallet(true)),
+            (Some(0), Some(4))
+        );
         assert!(s.locked());
         assert_eq!(s.adjustment_category(), Some(0));
         assert!(s.adjustments_out_of_budget());

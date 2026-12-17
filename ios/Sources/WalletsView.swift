@@ -2,9 +2,12 @@ import SwiftUI
 
 /// The total balance, and each wallet with its own. Tap one to edit it;
 /// the reorder button (↑↓) lets them be dragged into another order.
+/// Archived wallets wait at the end, folded, to be brought back.
 struct WalletsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
+    /// The archived wallet asked about.
+    @State private var unarchiving: WalletInfo?
 
     var body: some View {
         NavigationStack {
@@ -17,25 +20,40 @@ struct WalletsView: View {
                         Button {
                             nav.sheet = .editWallet(wallet)
                         } label: {
-                            HStack(spacing: 12) {
-                                Badge(icon: wallet.icon, color: store.color(wallet.color))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(wallet.name)
-                                    if wallet.savings {
-                                        Text("Savings")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                Text(wallet.balanceText)
-                                    .foregroundStyle(Look.moneyColor(wallet.balanceCents, savings: wallet.savings))
-                                    .monospacedDigit()
-                            }
+                            WalletRow(wallet: wallet)
                         }
                         .tint(.primary)
                     }
                     .onMove(perform: store.moveWallets)
+                }
+                if !store.archivedWallets.isEmpty && !nav.reordering {
+                    Section {
+                        DisclosureGroup {
+                            ForEach(store.archivedWallets, id: \.index) { wallet in
+                                Button {
+                                    unarchiving = wallet
+                                } label: {
+                                    // Faded: out of the list until brought back.
+                                    WalletRow(wallet: wallet)
+                                        .opacity(0.6)
+                                }
+                                .tint(.primary)
+                            }
+                        } label: {
+                            LabeledContent("Archived") {
+                                Text(verbatim: "\(store.archivedWallets.count)")
+                            }
+                        }
+                    }
+                }
+            }
+            .confirmationDialog(
+                Text(verbatim: unarchiving?.name ?? ""),
+                isPresented: Binding(get: { unarchiving != nil }, set: { if !$0 { unarchiving = nil } }),
+                titleVisibility: .visible, presenting: unarchiving
+            ) { wallet in
+                Button("Unarchive") {
+                    _ = store.run { try $0.unarchiveWallet(index: wallet.index) }
                 }
             }
             .environment(\.editMode, .constant(nav.reordering ? .active : .inactive))
@@ -46,6 +64,30 @@ struct WalletsView: View {
                 }
                 PlusItem(nav: nav, sheet: .newWallet)
             }
+        }
+    }
+}
+
+/// A wallet's icon, name and balance.
+private struct WalletRow: View {
+    @Environment(Store.self) private var store
+    let wallet: WalletInfo
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Badge(icon: wallet.icon, color: store.color(wallet.color))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(wallet.name)
+                if wallet.savings {
+                    Text("Savings")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Text(wallet.balanceText)
+                .foregroundStyle(Look.moneyColor(wallet.balanceCents, savings: wallet.savings))
+                .monospacedDigit()
         }
     }
 }

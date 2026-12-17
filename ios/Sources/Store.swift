@@ -60,6 +60,12 @@ final class Store {
     /// The wallets new expenses and income start with.
     private(set) var defaultExpenseWallet: UInt16 = 0
     private(set) var defaultIncomeWallet: UInt16 = 0
+    /// What was archived, to bring it back.
+    private(set) var archivedWallets: [WalletInfo] = []
+    private(set) var archivedCategories: [CategoryInfo] = []
+    /// The wallets new transfers leave and reach.
+    private(set) var defaultTransferWallet: UInt16 = 0
+    private(set) var defaultTransferTo: UInt16 = 0
     /// Asks for Face ID, Touch ID or the passcode when the app opens.
     private(set) var locked = false
     /// Balance adjustments start out of the budget.
@@ -103,7 +109,9 @@ final class Store {
     func reload() {
         days = book.days(period: period, anchor: anchor)
         wallets = book.wallets()
+        archivedWallets = book.archivedWallets()
         categories = book.categories()
+        archivedCategories = book.archivedCategories()
         groups = book.groups()
         colors = book.colors()
         balanceText = book.balanceText()
@@ -115,6 +123,8 @@ final class Store {
         defaultIncome = book.defaultCategory(kind: .income) ?? 0
         defaultExpenseWallet = book.defaultWallet(kind: .expense)
         defaultIncomeWallet = book.defaultWallet(kind: .income)
+        defaultTransferWallet = book.defaultWallet(kind: .transfer)
+        defaultTransferTo = transferTo(from: defaultTransferWallet)
         locked = book.locked()
         adjustmentsOutOfBudget = book.adjustmentsOutOfBudget()
         let repeating = book.recurring()
@@ -306,6 +316,17 @@ final class Store {
 
     func setDefaultWallet(_ kind: MoveKind, _ wallet: UInt16) {
         run { try $0.setDefaultWallet(kind: kind, wallet: wallet) }
+    }
+
+    func setDefaultTransferTo(_ wallet: UInt16) {
+        run { try $0.setDefaultTransferTo(wallet: wallet) }
+    }
+
+    /// The wallet a new transfer from `from` reaches: the one picked for
+    /// transfers, or else the first other.
+    func transferTo(from: UInt16) -> UInt16 {
+        if let w = book.defaultTransferTo(), w != from { return w }
+        return wallets.first(where: { $0.index != from })?.index ?? from
     }
 
     func setLocked(_ on: Bool) {

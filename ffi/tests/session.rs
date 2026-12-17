@@ -53,6 +53,7 @@ fn input(kind: MoveKind, cents: i64, date: Day) -> MovementInput {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // One story, told in order.
 fn a_whole_session() {
     let dir = std::env::temp_dir().join(format!("tally-ffi-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -137,6 +138,19 @@ fn a_whole_session() {
     assert_eq!(names(&t), ["Card", "Cash"]);
     t.update_wallet(card, "Visa".into(), 2, 1, false).unwrap();
     assert_eq!(names(&t), ["Visa", "Cash"]);
+    // Archived wallets come back in the place they had.
+    let archived = |t: &Book| {
+        t.archived_wallets()
+            .into_iter()
+            .map(|w| w.name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(archived(&t), ["Bank", "Piggy"]);
+    t.unarchive_wallet(piggy).unwrap();
+    assert_eq!(names(&t), ["Visa", "Cash", "Piggy"]);
+    assert_eq!(archived(&t), ["Bank"]);
+    t.archive_wallet(piggy).unwrap();
+    assert_eq!(t.unarchive_wallet(99), Err(BookError::NotFound));
 
     assert_eq!(t.default_category(MoveKind::Income), Some(0));
     t.set_default_category(MoveKind::Income, 1).unwrap();
@@ -147,11 +161,24 @@ fn a_whole_session() {
     t.set_default_category(MoveKind::Expense, 2).unwrap();
     t.archive_category(2).unwrap();
     assert_eq!(t.default_category(MoveKind::Expense), Some(0));
+    assert!(t.archived_categories().iter().any(|c| c.index == 2));
+    t.unarchive_category(2).unwrap();
+    assert_eq!(t.default_category(MoveKind::Expense), Some(2));
+    assert!(t.archived_categories().is_empty());
+    t.archive_category(2).unwrap();
 
     assert_eq!(t.default_wallet(MoveKind::Expense), 0);
     t.set_default_wallet(MoveKind::Income, card).unwrap();
     assert_eq!(t.default_wallet(MoveKind::Income), card);
     assert!(t.set_default_wallet(MoveKind::Expense, 99).is_err());
+    // Transfers leave the expenses' wallet until one is picked for them.
+    assert_eq!(t.default_wallet(MoveKind::Transfer), 0);
+    assert_eq!(t.default_transfer_to(), None);
+    t.set_default_wallet(MoveKind::Transfer, card).unwrap();
+    t.set_default_transfer_to(0).unwrap();
+    assert_eq!(t.default_wallet(MoveKind::Transfer), card);
+    assert_eq!(t.default_wallet(MoveKind::Expense), 0);
+    assert_eq!(t.default_transfer_to(), Some(0));
 
     t.set_currency(2).unwrap();
     assert_eq!(t.format_money(-123_000), "-1.230,00 €");

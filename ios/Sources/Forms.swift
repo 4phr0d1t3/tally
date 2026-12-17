@@ -180,6 +180,7 @@ struct MovementForm: View {
             }
             if editing == nil && schedule == nil && !walletPicked {
                 from = store.book.defaultWallet(kind: new)
+                if new == .transfer { to = store.transferTo(from: from) }
             }
             refreshQuick()
         }
@@ -301,7 +302,7 @@ struct MovementForm: View {
         guard !loaded else { return }
         loaded = true
         from = store.book.defaultWallet(kind: kind)
-        to = store.wallets.first(where: { $0.index != from })?.index ?? from
+        to = store.transferTo(from: from)
         if let index = editing, let m = try? store.book.movementInput(index: index) {
             fill(m)
             madeBy = store.book.madeBy(index: index)

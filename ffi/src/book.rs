@@ -172,6 +172,14 @@ impl Book {
         active.into_iter().map(|(_, i)| s.wallet(i)).collect()
     }
 
+    /// Archived wallets, in the order they had.
+    pub fn archived_wallets(&self) -> Vec<WalletInfo> {
+        let s = self.lock();
+        let mut list: Vec<(u16, u16)> = s.wallets.archived().map(|(i, w)| (w.order, i)).collect();
+        list.sort_unstable();
+        list.into_iter().map(|(_, i)| s.wallet(i)).collect()
+    }
+
     /// Puts the wallets in this order: `order` lists their indices, first
     /// to last. Only the wallets that change place are rewritten.
     ///
@@ -209,14 +217,30 @@ impl Book {
     }
 
     /// The wallet new movements of `kind` start with: one that is not
-    /// archived, or the first that is. Transfers start from the expenses'.
+    /// archived, or the first that is. Transfers leave the one picked for
+    /// them, or else the expenses'.
     pub fn default_wallet(&self, kind: MoveKind) -> u16 {
         let s = self.lock();
+        let active = |w: u16| s.wallets.get(w).is_some_and(|item| !item.is_archived());
+        if kind == MoveKind::Transfer
+            && let Some(w) = s.settings.transfer_wallet(false).filter(|&w| active(w))
+        {
+            return w;
+        }
         let w = s.settings.default_wallet(kind == MoveKind::Income);
-        if s.wallets.get(w).is_some_and(|item| !item.is_archived()) {
+        if active(w) {
             return w;
         }
         s.wallets.active().next().map_or(0, |(i, _)| i)
+    }
+
+    /// The wallet new transfers reach, if the user picked one that is not
+    /// archived.
+    pub fn default_transfer_to(&self) -> Option<u16> {
+        let s = self.lock();
+        s.settings
+            .transfer_wallet(true)
+            .filter(|&w| s.wallets.get(w).is_some_and(|item| !item.is_archived()))
     }
 
     /// # Errors
@@ -224,8 +248,20 @@ impl Book {
     pub fn set_default_wallet(&self, kind: MoveKind, wallet: u16) -> Result<()> {
         let mut s = self.lock();
         s.wallets.get(wallet).ok_or(BookError::NotFound)?;
-        Ok(s.settings
-            .set_default_wallet(kind == MoveKind::Income, wallet)?)
+        Ok(match kind {
+            MoveKind::Transfer => s.settings.set_transfer_wallet(false, wallet),
+            _ => s
+                .settings
+                .set_default_wallet(kind == MoveKind::Income, wallet),
+        }?)
+    }
+
+    /// # Errors
+    /// `NotFound` for an unknown wallet, or I/O failures.
+    pub fn set_default_transfer_to(&self, wallet: u16) -> Result<()> {
+        let mut s = self.lock();
+        s.wallets.get(wallet).ok_or(BookError::NotFound)?;
+        Ok(s.settings.set_transfer_wallet(true, wallet)?)
     }
 
     /// # Errors
@@ -273,6 +309,18 @@ impl Book {
         let mut list: Vec<CategoryInfo> = s
             .categories
             .active()
+            .filter_map(|(i, _)| s.category(i))
+            .collect();
+        list.sort_by_key(|c| (c.group == Group::Other as u8, c.group));
+        list
+    }
+
+    /// Archived categories, sorted as `categories`.
+    pub fn archived_categories(&self) -> Vec<CategoryInfo> {
+        let s = self.lock();
+        let mut list: Vec<CategoryInfo> = s
+            .categories
+            .archived()
             .filter_map(|(i, _)| s.category(i))
             .collect();
         list.sort_by_key(|c| (c.group == Group::Other as u8, c.group));
@@ -509,6 +557,14 @@ impl Book {
         Ok(s.wallets.archive(index)?)
     }
 
+    /// Brings a wallet back to the list, in the place it had.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown wallet, or I/O failures.
+    pub fn unarchive_wallet(&self, index: u16) -> Result<()> {
+        Ok(self.lock().wallets.unarchive(index)?)
+    }
+
     /// # Errors
     /// `EmptyName`, or I/O failures.
     pub fn add_category(&self, name: String, group: u8, icon: u8) -> Result<u16> {
@@ -534,6 +590,14 @@ impl Book {
             return Err(BookError::LockedCategory);
         }
         Ok(self.lock().categories.archive(index)?)
+    }
+
+    /// Brings a category back to its type.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown category, or I/O failures.
+    pub fn unarchive_category(&self, index: u16) -> Result<()> {
+        Ok(self.lock().categories.unarchive(index)?)
     }
 
     /// Renames a group ("" goes back to the default name) and sets its
