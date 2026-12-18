@@ -4,6 +4,7 @@ description = "Tally data model and local storage. No UI, no runtime dependencie
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 
 [dev-dependencies]
 criterion = "0.7"

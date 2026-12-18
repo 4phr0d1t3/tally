@@ -32,4 +32,4 @@ cargo bench -p tally-core
 
 ## License
 
-All rights reserved. The code is public to read, but it may not be copied, modified or distributed without permission.
+[MIT](LICENSE): free to use, copy, modify and share, keeping the copyright notice.
