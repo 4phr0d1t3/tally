@@ -1,4 +1,4 @@
-# Money Tally: App Store texts (1.2.0)
+# Money Tally: App Store texts (1.3.0)
 
 To paste in App Store Connect, per language. Limits: subtitle 30 characters,
 promotional text 170, keywords 100 (commas, no spaces; the app's name is
@@ -43,14 +43,11 @@ MADE FOR iPHONE
 
 Money Tally is free. If you like it, you can support it with an optional tip.
 
-**What's New in 1.2.0:**
-• Recurring movements: every day, week, month or year, with an optional end and a notification each time
-• Change the date with arrows, also into the future
-• Set a wallet's balance and the difference is saved as an adjustment
-• Insights: tap a chart to see its values, and compare with the period before
-• New cards: the rest of the month and spending by weekday
-• Tap a day in the calendar to see its movements
-• Settings in groups, with icons in your app color
+**What's New in 1.3.0:**
+• Unarchive wallets and categories: they wait, folded, at the end of their list
+• Default wallets for transfers: the one they leave and the one they reach
+• Defaults with the same icons as the movement form
+• New Settings icons, in your app color
 
 ---
 
@@ -91,14 +88,11 @@ HECHO PARA iPHONE
 
 Money Tally es gratis. Si te gusta, puedes apoyarla con una propina opcional.
 
-**Novedades de la 1.2.0:**
-• Movimientos recurrentes: cada día, semana, mes o año, con fin opcional y un aviso cada vez
-• Cambia la fecha con flechas, también hacia el futuro
-• Escribe el saldo de una cartera y la diferencia se guarda como ajuste
-• Análisis: toca una gráfica para ver sus valores y compara con el periodo anterior
-• Nuevas tarjetas: resto del mes y gasto por día de la semana
-• Toca un día del calendario para ver sus movimientos
-• Ajustes en grupos, con íconos del color de tu app
+**Novedades de la 1.3.0:**
+• Desarchiva carteras y categorías: esperan, plegadas, al final de su lista
+• Carteras predeterminadas para transferencias: de dónde salen y a dónde llegan
+• Predeterminados con los mismos íconos del formulario del movimiento
+• Nuevos íconos en Ajustes, del color de tu app
 
 ---
 
@@ -139,14 +133,11 @@ FEITO PARA iPHONE
 
 O Money Tally é gratuito. Se gostar, você pode apoiá-lo com uma gorjeta opcional.
 
-**Novidades da 1.2.0:**
-• Movimentos recorrentes: todo dia, semana, mês ou ano, com fim opcional e uma notificação a cada vez
-• Mude a data com setas, também para o futuro
-• Informe o saldo de uma carteira e a diferença é salva como ajuste
-• Análises: toque em um gráfico para ver seus valores e compare com o período anterior
-• Novos cartões: resto do mês e gastos por dia da semana
-• Toque em um dia do calendário para ver seus movimentos
-• Ajustes em grupos, com ícones na cor do seu app
+**Novidades da 1.3.0:**
+• Desarquive carteiras e categorias: elas ficam, recolhidas, no fim da lista
+• Carteiras padrão para transferências: de onde saem e para onde vão
+• Padrões com os mesmos ícones do formulário de movimento
+• Novos ícones nos Ajustes, na cor do seu app
 
 ---
 
@@ -187,14 +178,11 @@ CONÇU POUR L'iPHONE
 
 Money Tally est gratuit. S'il vous plaît, vous pouvez le soutenir avec un pourboire facultatif.
 
-**Nouveautés de la 1.2.0 :**
-• Opérations récurrentes : chaque jour, semaine, mois ou année, avec une fin facultative et une notification à chaque fois
-• Changez la date avec des flèches, y compris vers le futur
-• Indiquez le solde d'un portefeuille : la différence est enregistrée comme ajustement
-• Analyses : touchez un graphique pour voir ses valeurs, et comparez avec la période précédente
-• Nouvelles cartes : reste du mois et dépenses par jour de la semaine
-• Touchez un jour du calendrier pour voir ses opérations
-• Réglages regroupés, avec des icônes à la couleur de votre app
+**Nouveautés de la 1.3.0 :**
+• Désarchivez portefeuilles et catégories : ils attendent, repliés, en bas de leur liste
+• Portefeuilles par défaut pour les virements : celui de départ et celui d'arrivée
+• Réglages par défaut avec les mêmes icônes que le formulaire d'opération
+• Nouvelles icônes dans Réglages, à la couleur de votre app
 
 ---
 
@@ -235,14 +223,11 @@ FÜR DAS iPHONE GEMACHT
 
 Money Tally ist kostenlos. Wenn es dir gefällt, kannst du es mit einem freiwilligen Trinkgeld unterstützen.
 
-**Neu in 1.2.0:**
-• Wiederkehrende Buchungen: täglich, wöchentlich, monatlich oder jährlich, mit optionalem Ende und einer Mitteilung jedes Mal
-• Datum mit Pfeilen ändern, auch in die Zukunft
-• Saldo eines Kontos eingeben: Die Differenz wird als Anpassung gespeichert
-• Analysen: Diagramm antippen, um die Werte zu sehen, und mit dem vorigen Zeitraum vergleichen
-• Neue Karten: Rest des Monats und Ausgaben nach Wochentag
-• Tag im Kalender antippen, um seine Buchungen zu sehen
-• Einstellungen in Gruppen, mit Symbolen in deiner App-Farbe
+**Neu in 1.3.0:**
+• Konten und Kategorien wiederherstellen: Sie warten eingeklappt am Ende ihrer Liste
+• Standardkonten für Umbuchungen: von welchem Konto und auf welches
+• Standards mit denselben Symbolen wie das Buchungsformular
+• Neue Symbole in den Einstellungen, in deiner App-Farbe
 
 ---
 
@@ -283,14 +268,11 @@ PENSATO PER iPHONE
 
 Money Tally è gratuita. Se ti piace, puoi sostenerla con una mancia facoltativa.
 
-**Novità della 1.2.0:**
-• Movimenti ricorrenti: ogni giorno, settimana, mese o anno, con fine facoltativa e una notifica ogni volta
-• Cambia la data con le frecce, anche nel futuro
-• Inserisci il saldo di un portafoglio e la differenza viene salvata come rettifica
-• Analisi: tocca un grafico per vederne i valori e confronta con il periodo precedente
-• Nuove schede: resto del mese e spese per giorno della settimana
-• Tocca un giorno del calendario per vederne i movimenti
-• Impostazioni in gruppi, con icone del colore della tua app
+**Novità della 1.3.0:**
+• Ripristina portafogli e categorie archiviati: restano, chiusi, in fondo alla loro lista
+• Portafogli predefiniti per i trasferimenti: da dove partono e dove arrivano
+• Predefiniti con le stesse icone del modulo del movimento
+• Nuove icone nelle Impostazioni, del colore della tua app
 
 ---
 
@@ -331,14 +313,11 @@ iPhoneのために
 
 Money Tallyは無料です。気に入ったら、任意のチップで応援していただけます。
 
-**1.2.0の新機能:**
-• 定期取引：毎日、毎週、毎月、毎年の繰り返し。終了日と毎回の通知も設定可能
-• 矢印で日付を変更。未来の日付にも対応
-• ウォレットの残高を入力すると、差額を調整として保存
-• 分析：グラフをタップして値を表示。前の期間とも比較
-• 新しいカード：今月の残り、曜日別の支出
-• カレンダーの日をタップして、その日の取引を表示
-• 設定をグループ分けし、アイコンをアプリの色に
+**1.3.0の新機能:**
+• ウォレットとカテゴリのアーカイブ解除。リストの最後に折りたたんで表示
+• 振替のデフォルトのウォレット：出金元と入金先
+• デフォルト設定に取引フォームと同じアイコンを使用
+• 設定の新しいアイコン、アプリの色で表示
 
 ---
 
@@ -379,14 +358,11 @@ iPhone을 위해 만든 앱
 
 Money Tally는 무료입니다. 마음에 드신다면 선택 사항인 팁으로 응원해 주세요.
 
-**1.2.0의 새로운 기능:**
-• 반복 거래: 매일, 매주, 매월, 매년 반복, 종료일과 매번 알림 설정 가능
-• 화살표로 날짜 변경, 미래 날짜도 가능
-• 지갑 잔액을 입력하면 차액이 조정으로 저장
-• 분석: 차트를 탭해 값을 확인하고 이전 기간과 비교
-• 새 카드: 이번 달 남은 기간, 요일별 지출
-• 캘린더에서 날짜를 탭해 그날의 거래 확인
-• 그룹으로 정리된 설정, 앱 색상의 아이콘
+**1.3.0의 새로운 기능:**
+• 지갑과 카테고리 보관 해제: 목록 끝에 접힌 채로 표시
+• 이체의 기본 지갑: 보내는 지갑과 받는 지갑
+• 거래 입력 화면과 같은 아이콘을 쓰는 기본값
+• 앱 색상으로 표시되는 설정의 새 아이콘
 
 ---
 
@@ -427,11 +403,8 @@ Money Tally 让你简单快速地管理自己的钱。所有数据都只保存�
 
 Money Tally 免费使用。如果你喜欢，可以通过自愿打赏来支持它。
 
-**1.2.0 版本新功能:**
-• 周期记录：每天、每周、每月或每年重复，可设结束日期并每次通知
-• 用箭头切换日期，也可选择未来日期
-• 输入钱包余额，差额会保存为调整
-• 分析：点按图表查看数值，并与上一周期对比
-• 新卡片：本月剩余和按星期的支出
-• 点按日历中的某天，查看当天的收支
-• 设置分组显示，图标使用你的 App 颜色
+**1.3.0 版本新功能:**
+• 取消归档钱包和类别：它们折叠显示在列表末尾
+• 转账的默认钱包：转出钱包和转入钱包
+• 默认设置使用与记录表单相同的图标
+• 设置中的新图标，使用你的 App 颜色
