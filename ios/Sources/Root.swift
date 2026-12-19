@@ -51,6 +51,8 @@ enum Sheet: Identifiable, Hashable {
     case tips
     /// One of the user's colors; `nil` adds one.
     case color(UInt8?)
+    /// What was archived, to bring it back.
+    case archivedWallets, archivedCategories
 
     var id: Self { self }
 }
@@ -278,6 +280,7 @@ struct TabPage: View {
 /// under the system's indicators, and the tabs at the bottom. Sizes match
 /// the system's own buttons in that column.
 struct Rail: View {
+    @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
     /// Where the first button starts, from the top of the screen.
     let top: CGFloat
@@ -296,12 +299,18 @@ struct Rail: View {
             }
             if nav.onCategories {
                 CategorySearchButton()
+                if !store.archivedCategories.isEmpty {
+                    ArchivedButton(sheet: .archivedCategories)
+                }
             }
             if nav.canGoBack {
                 RoundButton(systemImage: "chevron.left", label: "Back") { nav.back() }
             }
             if nav.tab == .wallets {
                 ReorderButton()
+                if !store.archivedWallets.isEmpty {
+                    ArchivedButton(sheet: .archivedWallets)
+                }
             }
             if nav.tab == .budgets {
                 EditBudgetButton()
@@ -542,6 +551,16 @@ struct ReorderButton: View {
     }
 }
 
+/// Opens what was archived in a sheet, to bring it back.
+struct ArchivedButton: View {
+    @Environment(Nav.self) private var nav
+    let sheet: Sheet
+
+    var body: some View {
+        RoundButton(systemImage: "archivebox", label: "Archived") { nav.sheet = sheet }
+    }
+}
+
 /// A round glass button, as big as the system's own in the Duo's column.
 struct RoundButton: View {
     static let size: CGFloat = 48
@@ -616,6 +635,8 @@ struct SheetView: View {
             case .reminder(let reminder): ReminderForm(editing: reminder)
             case .tips: TipsView()
             case .color(let index): ColorSheet(index: index)
+            case .archivedWallets: ArchivedWallets()
+            case .archivedCategories: ArchivedCategories()
             }
         }
     }

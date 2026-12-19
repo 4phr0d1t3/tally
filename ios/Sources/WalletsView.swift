@@ -2,12 +2,10 @@ import SwiftUI
 
 /// The total balance, and each wallet with its own. Tap one to edit it;
 /// the reorder button (↑↓) lets them be dragged into another order.
-/// Archived wallets wait at the end, folded, to be brought back.
+/// The archive button (a box) opens the archived ones, to bring them back.
 struct WalletsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
-    /// The archived wallet asked about.
-    @State private var unarchiving: WalletInfo?
 
     var body: some View {
         NavigationStack {
@@ -26,43 +24,58 @@ struct WalletsView: View {
                     }
                     .onMove(perform: store.moveWallets)
                 }
-                if !store.archivedWallets.isEmpty && !nav.reordering {
-                    Section {
-                        DisclosureGroup {
-                            ForEach(store.archivedWallets, id: \.index) { wallet in
-                                Button {
-                                    unarchiving = wallet
-                                } label: {
-                                    // Faded: out of the list until brought back.
-                                    WalletRow(wallet: wallet)
-                                        .opacity(0.6)
-                                }
-                                .tint(.primary)
-                            }
-                        } label: {
-                            LabeledContent("Archived") {
-                                Text(verbatim: "\(store.archivedWallets.count)")
-                            }
-                        }
-                    }
-                }
-            }
-            .confirmationDialog(
-                Text(verbatim: unarchiving?.name ?? ""),
-                isPresented: Binding(get: { unarchiving != nil }, set: { if !$0 { unarchiving = nil } }),
-                titleVisibility: .visible, presenting: unarchiving
-            ) { wallet in
-                Button("Unarchive") {
-                    _ = store.run { try $0.unarchiveWallet(index: wallet.index) }
-                }
             }
             .environment(\.editMode, .constant(nav.reordering ? .active : .inactive))
             .navigationTitle("Wallets")
             .toolbar {
                 if !nav.rail {
                     ToolbarItem(placement: .topBarLeading) { ReorderButton() }
+                    if !store.archivedWallets.isEmpty {
+                        ToolbarItem(placement: .topBarLeading) { ArchivedButton(sheet: .archivedWallets) }
+                    }
                 }
                 PlusItem(nav: nav, sheet: .newWallet)
+            }
+        }
+    }
+}
+
+/// The archived wallets, faded; a tap asks, then brings one back to its
+/// place in the list. Closes itself when none are left.
+struct ArchivedWallets: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var unarchiving: WalletInfo?
+
+    var body: some View {
+        List {
+            ForEach(store.archivedWallets, id: \.index) { wallet in
+                Button {
+                    unarchiving = wallet
+                } label: {
+                    WalletRow(wallet: wallet)
+                        .opacity(0.6)
+                }
+                .tint(.primary)
+            }
+        }
+        .confirmationDialog(
+            Text(verbatim: unarchiving?.name ?? ""),
+            isPresented: Binding(get: { unarchiving != nil }, set: { if !$0 { unarchiving = nil } }),
+            titleVisibility: .visible, presenting: unarchiving
+        ) { wallet in
+            Button("Unarchive") {
+                _ = store.run { try $0.unarchiveWallet(index: wallet.index) }
+            }
+        }
+        .onChange(of: store.archivedWallets.isEmpty) { _, empty in
+            if empty { dismiss() }
+        }
+        .navigationTitle("Archived")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close", systemImage: "xmark") { dismiss() }
             }
         }
     }

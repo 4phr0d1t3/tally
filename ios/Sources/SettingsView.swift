@@ -221,8 +221,6 @@ struct CategoriesView: View {
 
     @State private var search = ""
     @FocusState private var searchFocused: Bool
-    /// The archived category asked about.
-    @State private var unarchiving: CategoryInfo?
 
     /// On the Duo the rail opens the search, the same capsule as everywhere.
     private var query: String { nav.rail ? nav.categoryQuery : search }
@@ -248,29 +246,45 @@ struct CategoriesView: View {
                     TypeHeader(group: section.group)
                 }
             }
-            // Archived ones wait at the end, folded, to be brought back.
-            if !store.archivedCategories.isEmpty && search.isEmpty {
-                Section {
-                    DisclosureGroup {
-                        ForEach(store.archivedCategories, id: \.index) { c in
-                            Button {
-                                unarchiving = c
-                            } label: {
-                                // Faded: out of the list until brought back.
-                                HStack(spacing: 12) {
-                                    Badge(icon: c.icon, color: store.groupColor(c.group))
-                                    Text(c.name)
-                                }
-                                .opacity(0.6)
-                            }
-                            .tint(.primary)
-                        }
-                    } label: {
-                        LabeledContent("Archived") {
-                            Text(verbatim: "\(store.archivedCategories.count)")
-                        }
+        }
+        .overlay {
+            if sections.isEmpty && !search.isEmpty { ContentUnavailableView.search(text: search) }
+        }
+        .modifier(CategoriesSearch(search: $search, focused: $searchFocused))
+        .navigationTitle("Categories")
+        .navigationBarBackButtonHidden(nav.rail)
+        .toolbar {
+            if !nav.rail && !store.archivedCategories.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) { ArchivedButton(sheet: .archivedCategories) }
+            }
+        }
+        .onDisappear {
+            nav.categorySearching = false
+            nav.categoryQuery = ""
+        }
+    }
+}
+
+/// The archived categories, faded; a tap asks, then brings one back to
+/// its type. Closes itself when none are left.
+struct ArchivedCategories: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var unarchiving: CategoryInfo?
+
+    var body: some View {
+        List {
+            ForEach(store.archivedCategories, id: \.index) { c in
+                Button {
+                    unarchiving = c
+                } label: {
+                    HStack(spacing: 12) {
+                        Badge(icon: c.icon, color: store.groupColor(c.group))
+                        Text(c.name)
                     }
+                    .opacity(0.6)
                 }
+                .tint(.primary)
             }
         }
         .confirmationDialog(
@@ -282,15 +296,15 @@ struct CategoriesView: View {
                 _ = store.run { try $0.unarchiveCategory(index: c.index) }
             }
         }
-        .overlay {
-            if sections.isEmpty && !search.isEmpty { ContentUnavailableView.search(text: search) }
+        .onChange(of: store.archivedCategories.isEmpty) { _, empty in
+            if empty { dismiss() }
         }
-        .modifier(CategoriesSearch(search: $search, focused: $searchFocused))
-        .navigationTitle("Categories")
-        .navigationBarBackButtonHidden(nav.rail)
-        .onDisappear {
-            nav.categorySearching = false
-            nav.categoryQuery = ""
+        .navigationTitle("Archived")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close", systemImage: "xmark") { dismiss() }
+            }
         }
     }
 }
