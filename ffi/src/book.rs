@@ -15,7 +15,7 @@ use crate::dates::{from_day, local_date, now, timestamp_on, to_day, today};
 use crate::error::{BookError, Result};
 use crate::model::{
     CategoryInfo, CurrencyInfo, Day, DayGroup, Defaults, GroupInfo, Money, MoveKind, Movement,
-    MovementInput, Totals, WalletInfo, WalletUsage, move_kind,
+    MovementInput, Totals, WalletInfo, move_kind,
 };
 use crate::period::{self, Period};
 
@@ -128,14 +128,14 @@ impl Book {
             .map_or(anchor, to_day)
     }
 
-    /// Total of every wallet, in cents.
+    /// Total of every wallet that is not deleted, in cents.
     pub fn balance(&self) -> i64 {
-        self.lock().ledger.balance()
+        self.lock().balance()
     }
 
     pub fn balance_text(&self) -> String {
         let s = self.lock();
-        s.settings.currency().format(s.ledger.balance())
+        s.settings.currency().format(s.balance())
     }
 
     /// Every wallet added up, and split into money, debt and savings.
@@ -143,6 +143,9 @@ impl Book {
         let s = self.lock();
         let (mut positive, mut debt, mut savings) = (0i64, 0i64, 0i64);
         for (index, w) in (0..=u16::MAX).zip(s.wallets.all()) {
+            if w.is_deleted() {
+                continue;
+            }
             let balance = s.ledger.wallet_balance(index);
             if w.is_savings() {
                 savings += balance;
@@ -171,6 +174,12 @@ impl Book {
         let mut active: Vec<(u16, u16)> = s.wallets.active().map(|(i, w)| (w.order, i)).collect();
         active.sort_unstable();
         active.into_iter().map(|(_, i)| s.wallet(i)).collect()
+    }
+
+    /// Any wallet, deleted ones included, as movements show it.
+    pub fn wallet_info(&self, index: u16) -> Option<WalletInfo> {
+        let s = self.lock();
+        s.wallets.get(index).map(|_| s.wallet(index))
     }
 
     /// Archived wallets, in the order they had.
@@ -390,7 +399,7 @@ impl Book {
     pub fn add_movement(&self, input: MovementInput) -> Result<u64> {
         let mut s = self.lock();
         let date = from_day(input.date).unwrap_or_else(today);
-        let mut record = s.record_from(&input, timestamp_on(date))?;
+        let mut record = s.record_from(&input, timestamp_on(date), None)?;
         s.save_name(&mut record, &input.name)?;
         let index = s.ledger.append(record)?;
         Ok(index as u64)
@@ -410,7 +419,7 @@ impl Book {
         } else {
             timestamp_on(date)
         };
-        let mut record = s.record_from(&input, timestamp)?;
+        let mut record = s.record_from(&input, timestamp, Some(&old))?;
         record.note = old.note;
         record.schedule = old.schedule;
         // Every other flag stays; out of budgets is the form's.
@@ -546,22 +555,18 @@ impl Book {
         Ok(s.wallets.archive(index)?)
     }
 
-    /// What deleting an archived wallet takes with it.
-    pub fn wallet_usage(&self, index: u16) -> WalletUsage {
+    /// How many movements deleting an archived wallet takes with it: all
+    /// but its transfers.
+    pub fn wallet_movements(&self, index: u16) -> u32 {
         let s = self.lock();
-        let (mut movements, mut transfers) = (0u32, 0u32);
-        for (_, r) in s.ledger.live().filter(|(_, r)| touches(r, index)) {
-            movements += 1;
-            transfers += u32::from(r.kind == Kind::Transfer);
-        }
-        WalletUsage {
-            movements,
-            transfers,
-        }
+        let count = s.ledger.live().filter(|(_, r)| own(r, index)).count();
+        u32::try_from(count).unwrap_or(u32::MAX)
     }
 
-    /// Deletes an archived wallet for good, with its movements (transfers
-    /// included) and its repeating movements, which stop.
+    /// Deletes an archived wallet for good, with its movements and its
+    /// repeating movements, which stop. Its transfers stay, so the other
+    /// wallets keep their balance, and show its name; it no longer counts
+    /// in totals, insights or budgets.
     ///
     /// # Errors
     /// `NotFound` for a wallet that is unknown, deleted or not archived, or
@@ -575,7 +580,7 @@ impl Book {
         let gone: Vec<(usize, Record)> = s
             .ledger
             .live()
-            .filter(|(_, r)| touches(r, index))
+            .filter(|(_, r)| own(r, index))
             .map(|(i, r)| (i, r.deleted()))
             .collect();
         if !gone.is_empty() {
@@ -677,6 +682,17 @@ impl Book {
 }
 
 impl State {
+    /// Every wallet but the deleted ones, whose transfers still count in
+    /// the ledger's total.
+    pub(crate) fn balance(&self) -> i64 {
+        let deleted: i64 = (0..=u16::MAX)
+            .zip(self.wallets.all())
+            .filter(|(_, w)| w.is_deleted())
+            .map(|(i, _)| self.ledger.wallet_balance(i))
+            .sum();
+        self.ledger.balance() - deleted
+    }
+
     /// Opens every file in `dir`, creating what is missing with `defaults`.
     pub(crate) fn open(dir: &Path, defaults: &Defaults) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
@@ -847,16 +863,31 @@ impl State {
         Ok(r)
     }
 
-    pub(crate) fn record_from(&self, input: &MovementInput, timestamp: i64) -> Result<Record> {
+    /// `old` is the movement being edited: a transfer keeps a deleted
+    /// wallet on the side it already had it.
+    pub(crate) fn record_from(
+        &self,
+        input: &MovementInput,
+        timestamp: i64,
+        old: Option<&Record>,
+    ) -> Result<Record> {
         if input.amount_cents <= 0 {
             return Err(BookError::InvalidAmount);
         }
-        self.wallets.get(input.from).ok_or(BookError::NotFound)?;
         let kind = match input.kind {
             MoveKind::Expense => Kind::Expense,
             MoveKind::Income => Kind::Income,
             MoveKind::Transfer => Kind::Transfer,
         };
+        let was = old.filter(|o| o.kind == Kind::Transfer && kind == Kind::Transfer);
+        let usable = |w: u16, had: Option<u16>| {
+            let item = self.wallets.get(w).ok_or(BookError::NotFound)?;
+            if item.is_deleted() && had != Some(w) {
+                return Err(BookError::NotFound);
+            }
+            Ok(())
+        };
+        usable(input.from, was.map(|o| o.account))?;
         let mut r = Record::new(timestamp, input.amount_cents, kind);
         r.account = input.from;
         r.category = match kind {
@@ -869,7 +900,7 @@ impl State {
         if kind == Kind::Transfer {
             match input.to {
                 Some(to) if to != input.from => {
-                    self.wallets.get(to).ok_or(BookError::NotFound)?;
+                    usable(to, was.map(|o| o.to_account))?;
                     r.to_account = to;
                 }
                 _ => return Err(BookError::SameWallet),
@@ -902,6 +933,7 @@ impl State {
             balance_cents: balance,
             balance_text: currency.format(balance),
             archived: w.is_some_and(Item::is_archived),
+            deleted: w.is_some_and(Item::is_deleted),
             savings: w.is_some_and(Item::is_savings),
         }
     }
@@ -970,9 +1002,9 @@ fn flow_text(currency: Currency, cents: i64) -> String {
     if cents > 0 { format!("+{abs}") } else { abs }
 }
 
-/// Whether a movement leaves or reaches `wallet`.
-fn touches(r: &Record, wallet: u16) -> bool {
-    r.account == wallet || r.to_account == wallet
+/// Whether a movement is `wallet`'s alone: not a transfer.
+fn own(r: &Record, wallet: u16) -> bool {
+    r.kind != Kind::Transfer && r.account == wallet
 }
 
 #[cfg(test)]

@@ -69,6 +69,9 @@ struct MovementForm: View {
     @State private var denied = false
     /// The repeating movement that made the one being edited.
     @State private var madeBy: UInt16?
+    /// A transfer's deleted wallets: they stay, and can't be changed.
+    @State private var deletedFrom: String?
+    @State private var deletedTo: String?
 
     var body: some View {
         Form {
@@ -81,11 +84,20 @@ struct MovementForm: View {
             }
             Section {
                 IconSwitch(kind: $kind)
+                    .disabled(deletedFrom != nil || deletedTo != nil)
                 if kind == .transfer {
-                    WalletField(title: "From", selection: pickedWallet)
-                        .fullSeparator()
-                    WalletField(title: "To", selection: $to)
-                        .fullSeparator()
+                    if let deletedFrom {
+                        LabeledContent("From", value: deletedFrom)
+                    } else {
+                        WalletField(title: "From", selection: pickedWallet)
+                            .fullSeparator()
+                    }
+                    if let deletedTo {
+                        LabeledContent("To", value: deletedTo)
+                    } else {
+                        WalletField(title: "To", selection: $to)
+                            .fullSeparator()
+                    }
                 } else {
                     // The most used, one tap each; the rest behind More.
                     QuickChoices(
@@ -306,6 +318,11 @@ struct MovementForm: View {
         if let index = editing, let m = try? store.book.movementInput(index: index) {
             fill(m)
             madeBy = store.book.madeBy(index: index)
+            if m.kind == .transfer {
+                let deleted = { (w: UInt16) in store.book.walletInfo(index: w).flatMap { $0.deleted ? $0.name : nil } }
+                deletedFrom = deleted(m.from)
+                deletedTo = m.to.flatMap(deleted)
+            }
         } else if let schedule, let r = try? store.book.recurringInput(index: schedule) {
             fill(r.movement)
             weekdayPicked = true

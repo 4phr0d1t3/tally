@@ -85,16 +85,10 @@ pub struct WalletInfo {
     pub balance_cents: i64,
     pub balance_text: String,
     pub archived: bool,
+    /// Deleted: only its transfers still show it.
+    pub deleted: bool,
     /// Money put aside, rather than for spending.
     pub savings: bool,
-}
-
-/// What deleting a wallet takes with it: its movements, and how many of
-/// them are transfers (those change another wallet's balance too).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct WalletUsage {
-    pub movements: u32,
-    pub transfers: u32,
 }
 
 /// An amount of money, and how the app writes it.

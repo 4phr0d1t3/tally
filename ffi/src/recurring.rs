@@ -225,7 +225,7 @@ impl Book {
             }
         }
         all.sort_by_key(|(d, index, r)| (*d, r.timestamp, *index));
-        let balance = s.ledger.balance();
+        let balance = s.balance();
         let expected = balance + all.iter().map(|(_, _, r)| r.signed_cents()).sum::<i64>();
         let currency = s.settings.currency();
         let money = |cents: i64| Money {
@@ -249,7 +249,7 @@ impl State {
     /// its name's slot. It falls first on the first day of its rule from
     /// the input's date on.
     fn schedule_from(&self, input: &RecurringInput, note: u32) -> Result<Schedule> {
-        let template = self.record_from(&input.movement, 0)?;
+        let template = self.record_from(&input.movement, 0, None)?;
         let start = from_day(input.movement.date).unwrap_or_else(today);
         let (rule, every, on) = parts(input.repeats, start);
         let mut schedule = Schedule {

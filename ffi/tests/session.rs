@@ -200,13 +200,12 @@ fn a_whole_session() {
     assert_eq!(t.balance(), 40_000);
     assert_eq!(t.totals().all.cents, 40_000);
 
-    // Deleting an archived wallet takes its movements, transfers too: the
-    // 10,000 Bank sent to Cash go with them.
+    // Deleting an archived wallet takes its movements but not its
+    // transfers: Cash keeps the 10,000 Bank sent, and Bank leaves the totals.
     assert_eq!(t.delete_wallet(0), Err(BookError::NotFound));
-    let usage = t.wallet_usage(bank);
-    assert_eq!((usage.movements, usage.transfers), (2, 1));
+    assert_eq!(t.wallet_movements(bank), 1);
     t.delete_wallet(bank).unwrap();
-    assert_eq!(t.wallet_usage(bank).movements, 0);
+    assert_eq!(t.wallet_movements(bank), 0);
     assert!(t.archived_wallets().iter().all(|w| w.index != bank));
     assert_eq!(
         t.wallets()
@@ -214,9 +213,29 @@ fn a_whole_session() {
             .find(|w| w.index == 0)
             .unwrap()
             .balance_cents,
-        0
+        10_000
     );
-    assert_eq!(t.totals().all.cents, -10_000);
+    assert_eq!(t.totals().all.cents, 0);
+    assert_eq!(t.balance(), 0);
+    // The transfer still shows Bank. Editing it keeps Bank where it was,
+    // but no movement can take it anywhere else.
+    let (index, transfer) = t
+        .days(Period::All, today)
+        .into_iter()
+        .flat_map(|d| d.movements)
+        .find(|m| m.kind == MoveKind::Transfer)
+        .map(|m| (m.index, m.from))
+        .unwrap();
+    assert!(transfer.deleted && transfer.name == "Bank");
+    let mut edit = t.movement_input(index).unwrap();
+    edit.amount_cents = 5_000;
+    t.update_movement(index, edit.clone()).unwrap();
+    edit.from = 0;
+    edit.to = Some(bank);
+    assert_eq!(t.update_movement(index, edit), Err(BookError::NotFound));
+    let mut spend = input(MoveKind::Expense, 100, today);
+    spend.from = bank;
+    assert_eq!(t.add_movement(spend), Err(BookError::NotFound));
     assert_eq!(t.delete_wallet(bank), Err(BookError::NotFound));
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();

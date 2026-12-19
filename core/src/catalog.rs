@@ -157,10 +157,11 @@ impl Item {
         self.flags & FLAG_DELETED != 0
     }
 
-    /// Wallets only: money put aside rather than for spending.
+    /// Wallets only: money put aside rather than for spending. A deleted
+    /// wallet no longer is.
     #[must_use]
     pub fn is_savings(&self) -> bool {
-        self.flags & FLAG_SAVINGS != 0
+        self.flags & FLAG_SAVINGS != 0 && !self.is_deleted()
     }
 
     #[must_use]

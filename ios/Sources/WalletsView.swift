@@ -100,15 +100,11 @@ struct ArchivedWallets: View {
         }
     }
 
-    /// What deleting a wallet takes with it: its movements, and when some
-    /// are transfers, the balances of the wallets on their other end.
+    /// What deleting a wallet takes with it: its movements, but not its
+    /// transfers, which stay with the other wallets.
     private func warning(for wallet: WalletInfo) -> String {
-        let usage = store.book.walletUsage(index: wallet.index)
-        var parts = [String(localized: "This can't be undone. Its movements are deleted too: \(Int(usage.movements)).")]
-        if usage.transfers > 0 {
-            parts.append(String(localized: "Transfers among them: \(Int(usage.transfers)). The other wallets' balances change too."))
-        }
-        return parts.joined(separator: "\n\n")
+        let count = store.book.walletMovements(index: wallet.index)
+        return String(localized: "This can't be undone. Its movements are deleted too: \(Int(count)).")
     }
 }
 
