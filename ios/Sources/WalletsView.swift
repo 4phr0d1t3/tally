@@ -40,34 +40,54 @@ struct WalletsView: View {
     }
 }
 
-/// The archived wallets, faded; a tap asks, then brings one back to its
-/// place in the list. Closes itself when none are left.
+/// The archived wallets, faded. A tap asks, next to the row: bring it back
+/// to its place in the list, or delete it for good with its movements
+/// (after a warning). Closes itself when none are left.
 struct ArchivedWallets: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var unarchiving: WalletInfo?
+    /// The wallet asked about, and the one about to be deleted.
+    @State private var asking: WalletInfo?
+    @State private var deleting: WalletInfo?
+    @State private var error: String?
 
     var body: some View {
         List {
             ForEach(store.archivedWallets, id: \.index) { wallet in
                 Button {
-                    unarchiving = wallet
+                    asking = wallet
                 } label: {
                     WalletRow(wallet: wallet)
                         .opacity(0.6)
                 }
                 .tint(.primary)
+                .confirmationDialog(
+                    Text(verbatim: wallet.name),
+                    isPresented: Binding(
+                        get: { asking?.index == wallet.index },
+                        set: { if !$0 { asking = nil } }),
+                    titleVisibility: .visible
+                ) {
+                    Button("Unarchive") {
+                        error = store.run { try $0.unarchiveWallet(index: wallet.index) }
+                    }
+                    Button("Delete", role: .destructive) { deleting = wallet }
+                }
             }
         }
-        .confirmationDialog(
-            Text(verbatim: unarchiving?.name ?? ""),
-            isPresented: Binding(get: { unarchiving != nil }, set: { if !$0 { unarchiving = nil } }),
-            titleVisibility: .visible, presenting: unarchiving
+        .alert(
+            "Delete this wallet?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            presenting: deleting
         ) { wallet in
-            Button("Unarchive") {
-                _ = store.run { try $0.unarchiveWallet(index: wallet.index) }
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                error = store.run { try $0.deleteWallet(index: wallet.index) }
             }
+        } message: { wallet in
+            Text(verbatim: warning(for: wallet))
         }
+        .errorAlert($error)
         .onChange(of: store.archivedWallets.isEmpty) { _, empty in
             if empty { dismiss() }
         }
@@ -78,6 +98,17 @@ struct ArchivedWallets: View {
                 Button("Close", systemImage: "xmark") { dismiss() }
             }
         }
+    }
+
+    /// What deleting a wallet takes with it: its movements, and when some
+    /// are transfers, the balances of the wallets on their other end.
+    private func warning(for wallet: WalletInfo) -> String {
+        let usage = store.book.walletUsage(index: wallet.index)
+        var parts = [String(localized: "This can't be undone. Its movements are deleted too: \(Int(usage.movements)).")]
+        if usage.transfers > 0 {
+            parts.append(String(localized: "Transfers among them: \(Int(usage.transfers)). The other wallets' balances change too."))
+        }
+        return parts.joined(separator: "\n\n")
     }
 }
 

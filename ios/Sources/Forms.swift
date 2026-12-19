@@ -649,7 +649,8 @@ struct CategoryForm: View {
     @State private var typeColor: UInt8 = 6
     @State private var loaded = false
     @State private var error: String?
-    @State private var confirmArchive = false
+    /// Where its movements go, then deleting it, in a sheet of its own.
+    @State private var deleting = false
     @FocusState private var focus: FormField?
 
     var body: some View {
@@ -700,9 +701,9 @@ struct CategoryForm: View {
             Section("Icon") { IconGrid(selection: $icon, color: store.groupColor(group)) }
             if let c = editing, !c.locked, !nav.rail {
                 Section {
-                    Button("Archive category", role: .destructive) { confirmArchive = true }
+                    Button("Delete category", role: .destructive) { deleting = true }
                 } footer: {
-                    Text("Its movements stay; it only leaves the lists.")
+                    Text("Its movements move to the category you choose. This can't be undone.")
                 }
             }
             }
@@ -711,11 +712,14 @@ struct CategoryForm: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .formControls(
-            cancel: { dismiss() }, save: save, remove: (editing?.locked ?? true) ? nil : Removal(icon: "archivebox", label: "Archive category", action: { confirmArchive = true }),
+            cancel: { dismiss() }, save: save, remove: (editing?.locked ?? true) ? nil : Removal(icon: "trash", label: "Delete category", action: { deleting = true }),
             keyboard: focus != nil, hideKeyboard: { focus = nil })
-        .alert("Archive this category?", isPresented: $confirmArchive) {
-            Button("Cancel", role: .cancel) {}
-            Button("Archive", role: .destructive, action: archive)
+        .sheet(isPresented: $deleting) {
+            if let c = editing {
+                NavigationStack {
+                    DeleteCategory(category: c, done: { dismiss() })
+                }
+            }
         }
         .errorAlert($error)
         .onAppear {
@@ -749,10 +753,65 @@ struct CategoryForm: View {
         dismiss()
     }
 
-    private func archive() {
-        guard let c = editing else { return }
-        error = store.run { try $0.archiveCategory(index: c.index) }
-        if error == nil { dismiss() }
+}
+
+/// Deleting a category: first the one its movements move to ("Other" to
+/// start with), then, once confirmed, for good.
+struct DeleteCategory: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let category: CategoryInfo
+    /// Closes the category's form as well.
+    let done: () -> Void
+
+    @State private var into: UInt16 = 0
+    @State private var confirm = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 12) {
+                    Badge(icon: category.icon, color: store.groupColor(category.group))
+                    Text(category.name)
+                }
+                LabeledContent("Movements") {
+                    Text(verbatim: "\(store.book.categoryMovements(index: category.index))")
+                }
+                Picker("Move movements to", selection: $into) {
+                    ForEach(store.categoryGroups(matching: ""), id: \.group) { section in
+                        Section(store.groupName(section.group)) {
+                            ForEach(section.categories.filter { $0.index != category.index }, id: \.index) { c in
+                                Text(c.name).tag(c.index)
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                Text("Its movements move to the category you choose. This can't be undone.")
+            }
+        }
+        .navigationTitle("Delete category")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel", systemImage: "xmark") { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Delete", systemImage: "trash", role: .destructive) { confirm = true }
+                    .tint(.red)
+            }
+        }
+        .alert("Delete this category?", isPresented: $confirm) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                error = store.run { try $0.deleteCategory(index: category.index, into: into) }
+                if error == nil { done() }
+            }
+        } message: {
+            Text("This can't be undone.")
+        }
+        .errorAlert($error)
     }
 }
 
@@ -1442,7 +1501,7 @@ extension BookError {
         case .EmptyName: String(localized: "Enter a name.")
         case .NotFound: String(localized: "It no longer exists.")
         case .LastWallet: String(localized: "You need at least one wallet.")
-        case .LockedCategory: String(localized: "This category can't be archived.")
+        case .LockedCategory: String(localized: "This category can't be deleted.")
         case .ColorInUse: String(localized: "This color is in use. Change the wallets and types that use it first.")
         case .Full: String(localized: "There's no room for more.")
         case .InvalidBackup: String(localized: "This file isn't a Tally backup, or it's from a newer version of the app.")

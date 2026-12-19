@@ -162,6 +162,56 @@ fn wallet_balances_follow_every_change() {
 }
 
 #[test]
+fn update_all_rewrites_many_at_once() {
+    let tmp = TempFile::new("update-all");
+    {
+        let mut ledger = Ledger::open(&tmp.0).unwrap();
+        for at in 0..4 {
+            ledger.append(Record::new(at, 100, Kind::Expense)).unwrap();
+        }
+        let changes = [
+            (1, Record::new(1, 100, Kind::Expense).deleted()),
+            (3, Record::new(3, 250, Kind::Expense)),
+        ];
+        ledger.update_all(&changes).unwrap();
+        assert_eq!(ledger.balance(), -450);
+        // One index out of range: nothing changes.
+        assert!(
+            ledger
+                .update_all(&[
+                    (0, Record::new(0, 1, Kind::Expense)),
+                    (9, Record::new(9, 1, Kind::Expense))
+                ])
+                .is_err()
+        );
+        assert_eq!(ledger.balance(), -450);
+    }
+    let ledger = Ledger::open(&tmp.0).unwrap();
+    let live: Vec<_> = ledger.live().map(|(i, r)| (i, r.amount_cents)).collect();
+    assert_eq!(live, [(0, 100), (2, 100), (3, 250)]);
+}
+
+#[test]
+fn deleted_items_keep_their_slot() {
+    let tmp = TempFile::new("deleted");
+    {
+        let mut wallets = Catalog::wallets(&tmp.0).unwrap();
+        wallets.add(Item::new("Cash")).unwrap();
+        wallets.add(Item::new("Old")).unwrap();
+        wallets.add(Item::new("Card")).unwrap();
+        wallets.archive(1).unwrap();
+        wallets.delete(1).unwrap();
+        assert!(wallets.delete(7).is_err());
+    }
+    let wallets = Catalog::wallets(&tmp.0).unwrap();
+    assert!(wallets.get(1).unwrap().is_deleted());
+    assert!(!wallets.get(1).unwrap().is_active());
+    let active: Vec<_> = wallets.active().map(|(i, _)| i).collect();
+    assert_eq!(active, [0, 2]);
+    assert_eq!(wallets.archived().count(), 0);
+}
+
+#[test]
 fn wallets_persist_and_archive() {
     let tmp = TempFile::new("wallets");
     {

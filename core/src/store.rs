@@ -73,6 +73,15 @@ impl Store {
         self.file.sync_data()
     }
 
+    /// Rewrites many slots, wherever they are, with a single flush to disk.
+    pub(crate) fn write_each(&mut self, slots: &[(usize, [u8; RECORD_SIZE])]) -> io::Result<()> {
+        for (index, bytes) in slots {
+            self.file.seek(SeekFrom::Start(offset(*index)))?;
+            self.file.write_all(bytes)?;
+        }
+        self.file.sync_data()
+    }
+
     fn header(&self) -> [u8; HEADER_SIZE] {
         let mut h = [0u8; HEADER_SIZE];
         h[0..4].copy_from_slice(&self.magic);

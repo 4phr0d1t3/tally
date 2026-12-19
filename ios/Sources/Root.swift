@@ -52,7 +52,7 @@ enum Sheet: Identifiable, Hashable {
     /// One of the user's colors; `nil` adds one.
     case color(UInt8?)
     /// What was archived, to bring it back.
-    case archivedWallets, archivedCategories
+    case archivedWallets
 
     var id: Self { self }
 }
@@ -299,9 +299,6 @@ struct Rail: View {
             }
             if nav.onCategories {
                 CategorySearchButton()
-                if !store.archivedCategories.isEmpty {
-                    ArchivedButton(sheet: .archivedCategories)
-                }
             }
             if nav.canGoBack {
                 RoundButton(systemImage: "chevron.left", label: "Back") { nav.back() }
@@ -636,7 +633,6 @@ struct SheetView: View {
             case .tips: TipsView()
             case .color(let index): ColorSheet(index: index)
             case .archivedWallets: ArchivedWallets()
-            case .archivedCategories: ArchivedCategories()
             }
         }
     }

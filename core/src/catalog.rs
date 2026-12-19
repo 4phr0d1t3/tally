@@ -3,14 +3,15 @@
 //!
 //! Each list has its own file with the same 32-byte slots as the ledger. An
 //! item's index in its file is what movements store (`account` or
-//! `category`), so items are never removed, only archived.
+//! `category`), so an item is never taken out of its file: it is archived,
+//! or marked deleted once nothing points to it, and its slot stays.
 //!
 //! Slot layout:
 //!
 //! | bytes  | field    | type                                |
 //! |--------|----------|-------------------------------------|
 //! | 0..24  | name     | UTF-8, padded with zeros            |
-//! | 24     | flags    | u8                                  |
+//! | 24     | flags    | u8: 1 archived, 2 savings (wallets), 4 deleted |
 //! | 25     | group    | u8 (categories only; 0 for wallets) |
 //! | 26     | icon     | u8, index into the UI's icon set    |
 //! | 27     | color    | u8 (wallets only; categories use their group's) |
@@ -37,6 +38,8 @@ pub const NAME_MAX: usize = 24;
 const FLAG_ARCHIVED: u8 = 1;
 /// Wallets only: money put aside, not for spending.
 const FLAG_SAVINGS: u8 = 2;
+/// Gone for good: nothing points to it any more, and it shows nowhere.
+const FLAG_DELETED: u8 = 4;
 
 /// Kind of a category, for insights. Fixed so reports stay comparable over
 /// time; the byte value is stored, so never reorder.
@@ -141,6 +144,17 @@ impl Item {
     #[must_use]
     pub fn is_archived(&self) -> bool {
         self.flags & FLAG_ARCHIVED != 0
+    }
+
+    /// Neither archived nor deleted: shown in its list.
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        !self.is_archived() && !self.is_deleted()
+    }
+
+    #[must_use]
+    pub fn is_deleted(&self) -> bool {
+        self.flags & FLAG_DELETED != 0
     }
 
     /// Wallets only: money put aside rather than for spending.
@@ -301,6 +315,17 @@ impl Catalog {
         self.update(index, item.archived())
     }
 
+    /// Marks the item at `index` as deleted: its slot stays, so the other
+    /// indices do not move. The caller first takes everything off it.
+    ///
+    /// # Errors
+    /// `NotFound` if `index` is out of range, or I/O failures.
+    pub fn delete(&mut self, index: u16) -> io::Result<()> {
+        let mut item = self.get(index).ok_or_else(store::not_found)?.clone();
+        item.flags |= FLAG_DELETED;
+        self.update(index, item)
+    }
+
     /// Brings the item at `index` back from the archive.
     ///
     /// # Errors
@@ -322,14 +347,14 @@ impl Catalog {
         // `add` keeps the count below `NO_ACCOUNT`, so indices fit in a u16.
         (0..=u16::MAX)
             .zip(&self.list)
-            .filter(|(_, item)| !item.is_archived())
+            .filter(|(_, item)| item.is_active())
     }
 
     /// The archived items with their indices, in file order.
     pub fn archived(&self) -> impl Iterator<Item = (u16, &Item)> {
         (0..=u16::MAX)
             .zip(&self.list)
-            .filter(|(_, item)| item.is_archived())
+            .filter(|(_, item)| item.is_archived() && !item.is_deleted())
     }
 
     /// All items, including archived ones.

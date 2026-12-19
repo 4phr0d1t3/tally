@@ -74,6 +74,7 @@ impl State {
             .wallets
             .all()
             .iter()
+            .filter(|w| !w.is_deleted())
             .chain(self.groups.all())
             .filter(|item| item.color == index)
             .count();

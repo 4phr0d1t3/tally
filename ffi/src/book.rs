@@ -7,14 +7,15 @@ use chrono::NaiveDate;
 use tally_core::money::{CURRENCIES, Currency};
 use tally_core::record::{NO_ACCOUNT, NO_CATEGORY, NO_NOTE};
 use tally_core::{
-    Budgets, Catalog, Group, Item, Kind, Ledger, Names, Palette, Record, Recurring, Settings,
+    Budgets, Catalog, Group, Item, Kind, Ledger, Names, Palette, Record, Recurring, Schedule,
+    Settings,
 };
 
 use crate::dates::{from_day, local_date, now, timestamp_on, to_day, today};
 use crate::error::{BookError, Result};
 use crate::model::{
     CategoryInfo, CurrencyInfo, Day, DayGroup, Defaults, GroupInfo, Money, MoveKind, Movement,
-    MovementInput, Totals, WalletInfo, move_kind,
+    MovementInput, Totals, WalletInfo, WalletUsage, move_kind,
 };
 use crate::period::{self, Period};
 
@@ -211,7 +212,7 @@ impl Book {
         Some(
             s.categories
                 .get(c)
-                .filter(|item| !item.is_archived())
+                .filter(|item| item.is_active())
                 .map_or(0, |_| c),
         )
     }
@@ -221,7 +222,7 @@ impl Book {
     /// them, or else the expenses'.
     pub fn default_wallet(&self, kind: MoveKind) -> u16 {
         let s = self.lock();
-        let active = |w: u16| s.wallets.get(w).is_some_and(|item| !item.is_archived());
+        let active = |w: u16| s.wallets.get(w).is_some_and(Item::is_active);
         if kind == MoveKind::Transfer
             && let Some(w) = s.settings.transfer_wallet(false).filter(|&w| active(w))
         {
@@ -240,7 +241,7 @@ impl Book {
         let s = self.lock();
         s.settings
             .transfer_wallet(true)
-            .filter(|&w| s.wallets.get(w).is_some_and(|item| !item.is_archived()))
+            .filter(|&w| s.wallets.get(w).is_some_and(Item::is_active))
     }
 
     /// # Errors
@@ -309,18 +310,6 @@ impl Book {
         let mut list: Vec<CategoryInfo> = s
             .categories
             .active()
-            .filter_map(|(i, _)| s.category(i))
-            .collect();
-        list.sort_by_key(|c| (c.group == Group::Other as u8, c.group));
-        list
-    }
-
-    /// Archived categories, sorted as `categories`.
-    pub fn archived_categories(&self) -> Vec<CategoryInfo> {
-        let s = self.lock();
-        let mut list: Vec<CategoryInfo> = s
-            .categories
-            .archived()
             .filter_map(|(i, _)| s.category(i))
             .collect();
         list.sort_by_key(|c| (c.group == Group::Other as u8, c.group));
@@ -557,6 +546,52 @@ impl Book {
         Ok(s.wallets.archive(index)?)
     }
 
+    /// What deleting an archived wallet takes with it.
+    pub fn wallet_usage(&self, index: u16) -> WalletUsage {
+        let s = self.lock();
+        let (mut movements, mut transfers) = (0u32, 0u32);
+        for (_, r) in s.ledger.live().filter(|(_, r)| touches(r, index)) {
+            movements += 1;
+            transfers += u32::from(r.kind == Kind::Transfer);
+        }
+        WalletUsage {
+            movements,
+            transfers,
+        }
+    }
+
+    /// Deletes an archived wallet for good, with its movements (transfers
+    /// included) and its repeating movements, which stop.
+    ///
+    /// # Errors
+    /// `NotFound` for a wallet that is unknown, deleted or not archived, or
+    /// I/O failures.
+    pub fn delete_wallet(&self, index: u16) -> Result<()> {
+        let mut s = self.lock();
+        let w = s.wallets.get(index).ok_or(BookError::NotFound)?;
+        if !w.is_archived() || w.is_deleted() {
+            return Err(BookError::NotFound);
+        }
+        let gone: Vec<(usize, Record)> = s
+            .ledger
+            .live()
+            .filter(|(_, r)| touches(r, index))
+            .map(|(i, r)| (i, r.deleted()))
+            .collect();
+        if !gone.is_empty() {
+            s.ledger.update_all(&gone)?;
+        }
+        let stopped: Vec<(u16, Schedule)> = (0..=u16::MAX)
+            .zip(s.recurring.all())
+            .filter(|(_, x)| !x.is_stopped() && (x.account == index || x.to_account == index))
+            .map(|(i, x)| (i, x.with_stopped(true)))
+            .collect();
+        for (i, x) in stopped {
+            s.recurring.update(i, x)?;
+        }
+        Ok(s.wallets.delete(index)?)
+    }
+
     /// Brings a wallet back to the list, in the place it had.
     ///
     /// # Errors
@@ -583,21 +618,24 @@ impl Book {
         Ok(s.categories.update(index, item)?)
     }
 
+    /// How many movements a category has: what deleting it moves.
+    pub fn category_movements(&self, index: u16) -> u32 {
+        let s = self.lock();
+        let n = s.ledger.live().filter(|(_, r)| r.category == index).count();
+        u32::try_from(n).unwrap_or(u32::MAX)
+    }
+
+    /// Deletes a category for good: its movements, repeating movements and
+    /// defaults go to `into` first.
+    ///
     /// # Errors
-    /// `LockedCategory` for "Other", `NotFound`, or I/O failures.
-    pub fn archive_category(&self, index: u16) -> Result<()> {
+    /// `LockedCategory` for "Other", `NotFound` for an unknown or deleted
+    /// category or `into` (or both the same), or I/O failures.
+    pub fn delete_category(&self, index: u16, into: u16) -> Result<()> {
         if index == 0 {
             return Err(BookError::LockedCategory);
         }
-        Ok(self.lock().categories.archive(index)?)
-    }
-
-    /// Brings a category back to its type.
-    ///
-    /// # Errors
-    /// `NotFound` for an unknown category, or I/O failures.
-    pub fn unarchive_category(&self, index: u16) -> Result<()> {
-        Ok(self.lock().categories.unarchive(index)?)
+        self.lock().delete_category(index, into)
     }
 
     /// Renames a group ("" goes back to the default name) and sets its
@@ -688,17 +726,71 @@ impl State {
             starting_balance_name: defaults.starting_balance_name.clone(),
         };
         state.mark_starting_balances()?;
+        // Categories are deleted now, not archived: the ones archived
+        // before go, once, with their movements moved to "Other".
+        let archived: Vec<u16> = state.categories.archived().map(|(i, _)| i).collect();
+        for c in archived {
+            state.delete_category(c, 0)?;
+        }
         Ok(state)
+    }
+
+    fn delete_category(&mut self, index: u16, into: u16) -> Result<()> {
+        let live = |c: &Catalog, i: u16| c.get(i).is_some_and(|item| !item.is_deleted());
+        if index == into
+            || !live(&self.categories, index)
+            || !self.categories.get(into).is_some_and(Item::is_active)
+        {
+            return Err(BookError::NotFound);
+        }
+        let moved: Vec<(usize, Record)> = self
+            .ledger
+            .records()
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.category == index)
+            .map(|(i, r)| {
+                (
+                    i,
+                    Record {
+                        category: into,
+                        ..*r
+                    },
+                )
+            })
+            .collect();
+        if !moved.is_empty() {
+            self.ledger.update_all(&moved)?;
+        }
+        let rules: Vec<(u16, Schedule)> = (0..=u16::MAX)
+            .zip(self.recurring.all())
+            .filter(|(_, x)| x.category == index)
+            .map(|(i, x)| {
+                (
+                    i,
+                    Schedule {
+                        category: into,
+                        ..*x
+                    },
+                )
+            })
+            .collect();
+        for (i, x) in rules {
+            self.recurring.update(i, x)?;
+        }
+        for income in [false, true] {
+            if self.settings.default_category(income) == index {
+                self.settings.set_default_category(income, into)?;
+            }
+        }
+        Ok(self.categories.delete(index)?)
     }
 
     /// The category of balance adjustments: made the first time, and again
     /// if the user archived it.
     fn adjustment_category(&mut self, defaults: &Defaults) -> Result<u16> {
         if let Some(c) = self.settings.adjustment_category()
-            && self
-                .categories
-                .get(c)
-                .is_some_and(|item| !item.is_archived())
+            && self.categories.get(c).is_some_and(Item::is_active)
         {
             return Ok(c);
         }
@@ -876,6 +968,11 @@ fn usize_index(index: u64) -> Result<usize> {
 fn flow_text(currency: Currency, cents: i64) -> String {
     let abs = currency.format(cents.saturating_abs());
     if cents > 0 { format!("+{abs}") } else { abs }
+}
+
+/// Whether a movement leaves or reaches `wallet`.
+fn touches(r: &Record, wallet: u16) -> bool {
+    r.account == wallet || r.to_account == wallet
 }
 
 #[cfg(test)]

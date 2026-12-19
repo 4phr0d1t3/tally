@@ -62,7 +62,6 @@ final class Store {
     private(set) var defaultIncomeWallet: UInt16 = 0
     /// What was archived, to bring it back.
     private(set) var archivedWallets: [WalletInfo] = []
-    private(set) var archivedCategories: [CategoryInfo] = []
     /// The wallets new transfers leave and reach.
     private(set) var defaultTransferWallet: UInt16 = 0
     private(set) var defaultTransferTo: UInt16 = 0
@@ -111,7 +110,6 @@ final class Store {
         wallets = book.wallets()
         archivedWallets = book.archivedWallets()
         categories = book.categories()
-        archivedCategories = book.archivedCategories()
         groups = book.groups()
         colors = book.colors()
         balanceText = book.balanceText()

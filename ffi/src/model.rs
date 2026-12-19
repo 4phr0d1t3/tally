@@ -89,6 +89,14 @@ pub struct WalletInfo {
     pub savings: bool,
 }
 
+/// What deleting a wallet takes with it: its movements, and how many of
+/// them are transfers (those change another wallet's balance too).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct WalletUsage {
+    pub movements: u32,
+    pub transfers: u32,
+}
+
 /// An amount of money, and how the app writes it.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct Money {

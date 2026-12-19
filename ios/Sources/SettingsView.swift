@@ -253,58 +253,9 @@ struct CategoriesView: View {
         .modifier(CategoriesSearch(search: $search, focused: $searchFocused))
         .navigationTitle("Categories")
         .navigationBarBackButtonHidden(nav.rail)
-        .toolbar {
-            if !nav.rail && !store.archivedCategories.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) { ArchivedButton(sheet: .archivedCategories) }
-            }
-        }
         .onDisappear {
             nav.categorySearching = false
             nav.categoryQuery = ""
-        }
-    }
-}
-
-/// The archived categories, faded; a tap asks, then brings one back to
-/// its type. Closes itself when none are left.
-struct ArchivedCategories: View {
-    @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var unarchiving: CategoryInfo?
-
-    var body: some View {
-        List {
-            ForEach(store.archivedCategories, id: \.index) { c in
-                Button {
-                    unarchiving = c
-                } label: {
-                    HStack(spacing: 12) {
-                        Badge(icon: c.icon, color: store.groupColor(c.group))
-                        Text(c.name)
-                    }
-                    .opacity(0.6)
-                }
-                .tint(.primary)
-            }
-        }
-        .confirmationDialog(
-            Text(verbatim: unarchiving?.name ?? ""),
-            isPresented: Binding(get: { unarchiving != nil }, set: { if !$0 { unarchiving = nil } }),
-            titleVisibility: .visible, presenting: unarchiving
-        ) { c in
-            Button("Unarchive") {
-                _ = store.run { try $0.unarchiveCategory(index: c.index) }
-            }
-        }
-        .onChange(of: store.archivedCategories.isEmpty) { _, empty in
-            if empty { dismiss() }
-        }
-        .navigationTitle("Archived")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close", systemImage: "xmark") { dismiss() }
-            }
         }
     }
 }

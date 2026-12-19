@@ -17,7 +17,7 @@ pub enum BookError {
     NotFound,
     /// The last wallet stays, so movements always have one.
     LastWallet,
-    /// "Other" cannot be archived.
+    /// "Other" cannot be deleted.
     LockedCategory,
     /// A wallet, a category type or the app's accent still uses the color.
     ColorInUse,
@@ -36,7 +36,7 @@ impl std::fmt::Display for BookError {
             Self::EmptyName => f.write_str("the name is empty"),
             Self::NotFound => f.write_str("not found"),
             Self::LastWallet => f.write_str("the last wallet cannot be archived"),
-            Self::LockedCategory => f.write_str("this category cannot be archived"),
+            Self::LockedCategory => f.write_str("this category cannot be deleted"),
             Self::ColorInUse => f.write_str("the color is in use"),
             Self::Full => f.write_str("no room for more"),
             Self::InvalidBackup => f.write_str("not a Tally backup"),

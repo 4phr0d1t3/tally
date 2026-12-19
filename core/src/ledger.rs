@@ -86,6 +86,28 @@ impl Ledger {
         Ok(())
     }
 
+    /// Replaces many records with a single flush to disk (when a category
+    /// or a wallet goes away).
+    ///
+    /// # Errors
+    /// `NotFound` if an index is out of range, or I/O failures; on error
+    /// the ledger in memory is unchanged.
+    pub fn update_all(&mut self, changes: &[(usize, Record)]) -> io::Result<()> {
+        let mut slots = Vec::with_capacity(changes.len());
+        for &(index, record) in changes {
+            self.get(index)?;
+            slots.push((index, record.to_bytes()));
+        }
+        self.store.write_each(&slots)?;
+        for &(index, record) in changes {
+            let old = self.records[index];
+            self.apply(&old, -1);
+            self.apply(&record, 1);
+            self.records[index] = record;
+        }
+        Ok(())
+    }
+
     /// Marks the record at `index` as deleted.
     ///
     /// # Errors

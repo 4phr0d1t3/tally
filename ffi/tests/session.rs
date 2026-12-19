@@ -117,7 +117,7 @@ fn a_whole_session() {
     assert_eq!(t.delete_movement(i), Err(BookError::NotFound));
     assert_eq!(t.balance(), 50_000);
 
-    assert_eq!(t.archive_category(0), Err(BookError::LockedCategory));
+    assert_eq!(t.delete_category(0, 1), Err(BookError::LockedCategory));
     t.archive_wallet(bank).unwrap();
     assert_eq!(t.archive_wallet(0), Err(BookError::LastWallet));
 
@@ -157,15 +157,22 @@ fn a_whole_session() {
     assert_eq!(t.default_category(MoveKind::Income), Some(1));
     assert_eq!(t.default_category(MoveKind::Expense), Some(0));
     assert_eq!(t.default_category(MoveKind::Transfer), None);
-    // An archived default falls back to "Other".
+    // A deleted category hands its movements and defaults to another.
     t.set_default_category(MoveKind::Expense, 2).unwrap();
-    t.archive_category(2).unwrap();
-    assert_eq!(t.default_category(MoveKind::Expense), Some(0));
-    assert!(t.archived_categories().iter().any(|c| c.index == 2));
-    t.unarchive_category(2).unwrap();
-    assert_eq!(t.default_category(MoveKind::Expense), Some(2));
-    assert!(t.archived_categories().is_empty());
-    t.archive_category(2).unwrap();
+    let mut rent = input(MoveKind::Expense, 9_000, today);
+    rent.category = Some(2);
+    rent.from = card;
+    let rent = t.add_movement(rent).unwrap();
+    assert_eq!(t.category_movements(2), 1);
+    assert_eq!(t.delete_category(2, 2), Err(BookError::NotFound));
+    assert_eq!(t.delete_category(2, 99), Err(BookError::NotFound));
+    t.delete_category(2, 1).unwrap();
+    assert_eq!(t.default_category(MoveKind::Expense), Some(1));
+    assert_eq!(t.movement_input(rent).unwrap().category, Some(1));
+    assert_eq!(t.category_movements(2), 0);
+    assert!(t.categories().iter().all(|c| c.index != 2));
+    assert_eq!(t.delete_category(2, 1), Err(BookError::NotFound));
+    t.delete_movement(rent).unwrap();
 
     assert_eq!(t.default_wallet(MoveKind::Expense), 0);
     t.set_default_wallet(MoveKind::Income, card).unwrap();
@@ -192,6 +199,25 @@ fn a_whole_session() {
     // Bank 50,000, the card's -30,000 debt and 20,000 in savings.
     assert_eq!(t.balance(), 40_000);
     assert_eq!(t.totals().all.cents, 40_000);
+
+    // Deleting an archived wallet takes its movements, transfers too: the
+    // 10,000 Bank sent to Cash go with them.
+    assert_eq!(t.delete_wallet(0), Err(BookError::NotFound));
+    let usage = t.wallet_usage(bank);
+    assert_eq!((usage.movements, usage.transfers), (2, 1));
+    t.delete_wallet(bank).unwrap();
+    assert_eq!(t.wallet_usage(bank).movements, 0);
+    assert!(t.archived_wallets().iter().all(|w| w.index != bank));
+    assert_eq!(
+        t.wallets()
+            .iter()
+            .find(|w| w.index == 0)
+            .unwrap()
+            .balance_cents,
+        0
+    );
+    assert_eq!(t.totals().all.cents, -10_000);
+    assert_eq!(t.delete_wallet(bank), Err(BookError::NotFound));
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -780,10 +806,12 @@ fn balance_adjustments() {
     assert_eq!(m.category, Some(adjustment));
     assert_eq!(t.days(Period::Day, today)[0].total_cents, 4_600 - 2_800);
 
-    // Archived, it is made again.
-    t.archive_category(adjustment).unwrap();
+    // Deleted, its movements go to "Other" and it is made again.
+    t.delete_category(adjustment, 0).unwrap();
+    assert_eq!(t.movement_input(down).unwrap().category, Some(0));
     let again = t.adjust_wallet(fund, 41_000).unwrap().unwrap();
     assert_ne!(t.movement_input(again).unwrap().category, Some(adjustment));
+    assert_ne!(t.movement_input(again).unwrap().category, Some(0));
     assert_eq!(t.adjust_wallet(99, 0), Err(BookError::NotFound));
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();
@@ -825,6 +853,26 @@ fn backup_and_restore() {
     let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
     assert_eq!(t.balance(), -1_500);
     assert!(!dir.join("restoring").exists());
+    drop(t);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn categories_archived_before_are_deleted_on_opening() {
+    let dir = std::env::temp_dir().join(format!("tally-ffi-archived-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    let mut rent = input(MoveKind::Expense, 500, t.today());
+    rent.category = Some(2);
+    let rent = t.add_movement(rent).unwrap();
+    drop(t);
+    // As an older version left it: archived, with its movement.
+    let mut c = tally_core::Catalog::categories(dir.join("categories.tly")).unwrap();
+    c.archive(2).unwrap();
+    drop(c);
+    let t = Book::open(dir.to_string_lossy().into_owned(), defaults()).unwrap();
+    assert!(t.categories().iter().all(|c| c.index != 2));
+    assert_eq!(t.movement_input(rent).unwrap().category, Some(0));
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();
 }
