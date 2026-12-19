@@ -719,6 +719,9 @@ struct CategoryForm: View {
                 NavigationStack {
                     DeleteCategory(category: c, done: { dismiss() })
                 }
+                .environment(store)
+                .environment(nav)
+                .tint(store.accent)
             }
         }
         .errorAlert($error)
@@ -778,15 +781,11 @@ struct DeleteCategory: View {
                 LabeledContent("Movements") {
                     Text(verbatim: "\(store.book.categoryMovements(index: category.index))")
                 }
-                Picker("Move movements to", selection: $into) {
-                    ForEach(store.categoryGroups(matching: ""), id: \.group) { section in
-                        Section(store.groupName(section.group)) {
-                            ForEach(section.categories.filter { $0.index != category.index }, id: \.index) { c in
-                                Text(c.name).tag(c.index)
-                            }
-                        }
-                    }
-                }
+                // The app's own choice, as in the movement form, without
+                // the category being deleted.
+                CategoryField(
+                    title: "Move movements to", iconAfterName: true,
+                    selection: $into, excluding: category.index)
             } footer: {
                 Text("Its movements move to the category you choose. This can't be undone.")
             }
@@ -1194,10 +1193,12 @@ struct CategoryField: View {
     /// The icon right of the name, so icons line up on the right edge.
     var iconAfterName = false
     @Binding var selection: UInt16
+    /// A category left out of the choice: the one being deleted.
+    var excluding: UInt16?
 
     var body: some View {
         NavigationLink {
-            CategoryChoice(title: title, selection: $selection)
+            CategoryChoice(title: title, selection: $selection, excluding: excluding)
         } label: {
             LabeledContent(title) {
                 if let c = store.categories.first(where: { $0.index == selection }) {
@@ -1222,11 +1223,17 @@ struct CategoryChoice: View {
     let title: LocalizedStringKey
     @Environment(Nav.self) private var nav
     @Binding var selection: UInt16
+    var excluding: UInt16?
     @State private var search = ""
     @State private var creating = false
 
     var body: some View {
-        let sections = store.categoryGroups(matching: search)
+        // Without the excluded one, and without a type left empty by it.
+        let sections = store.categoryGroups(matching: search).compactMap { section in
+            var section = section
+            section.categories.removeAll { $0.index == excluding }
+            return section.categories.isEmpty ? nil : section
+        }
         List {
             ForEach(sections, id: \.group) { section in
                 Section(store.groupName(section.group)) {
