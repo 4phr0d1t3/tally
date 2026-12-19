@@ -1,13 +1,21 @@
-# Money Tally: What's New (1.4.0)
+# Money Tally: Promotional text and What's New (1.4.0)
 
 To paste in App Store Connect, per language. Only what changes in each
-version; the name, subtitle, keywords and description stay as they are.
-Each list is in a code block so GitHub keeps its line breaks and shows a
-copy button.
+version: the promotional text (up to 170 characters) and What's New; the
+name, subtitle, keywords and description stay as they are. Each text is in
+a code block so GitHub keeps its line breaks and shows a copy button.
 
 ---
 
 ## English (U.S.)
+
+**Promotional text:**
+
+```
+New: delete categories and choose where their movements go, and delete archived wallets while their transfers stay. Private, no account, no ads.
+```
+
+**What's New:**
 
 ```
 • Delete a category: choose which category its movements, recurring movements and defaults move to
@@ -18,6 +26,14 @@ copy button.
 
 ## Español (México)
 
+**Promotional text:**
+
+```
+Nuevo: elimina categorías eligiendo a dónde van sus movimientos, y elimina carteras archivadas sin perder sus transferencias. Privada, sin cuenta ni anuncios.
+```
+
+**What's New:**
+
 ```
 • Elimina una categoría eligiendo a cuál pasan sus movimientos, recurrentes y predeterminados
 • Carteras archivadas en su propia hoja, con el botón de la caja
@@ -26,6 +42,14 @@ copy button.
 ```
 
 ## Português (Brasil)
+
+**Promotional text:**
+
+```
+Novo: apague categorias escolhendo para onde vão suas movimentações, e carteiras arquivadas sem perder as transferências. Privado, sem conta nem anúncios.
+```
+
+**What's New:**
 
 ```
 • Apague uma categoria escolhendo para qual vão suas movimentações, recorrentes e padrões
@@ -36,6 +60,14 @@ copy button.
 
 ## Français
 
+**Promotional text:**
+
+```
+Nouveau : supprimez des catégories en choisissant où vont leurs opérations, et des portefeuilles archivés sans perdre leurs virements. Privé, sans compte ni pub.
+```
+
+**What's New:**
+
 ```
 • Supprimez une catégorie en choisissant où vont ses opérations, ses récurrentes et ses valeurs par défaut
 • Les portefeuilles archivés dans leur propre fenêtre, avec le bouton de la boîte
@@ -44,6 +76,14 @@ copy button.
 ```
 
 ## Deutsch
+
+**Promotional text:**
+
+```
+Neu: Lösche Kategorien und wähle, wohin ihre Buchungen gehen, und archivierte Konten, ohne ihre Umbuchungen zu verlieren. Privat, ohne Konto und Werbung.
+```
+
+**What's New:**
 
 ```
 • Kategorie löschen: Wähle, in welche Kategorie ihre Buchungen, wiederkehrenden Buchungen und Standards wandern
@@ -54,6 +94,14 @@ copy button.
 
 ## Italiano
 
+**Promotional text:**
+
+```
+Novità: elimina le categorie scegliendo dove vanno i loro movimenti, e i portafogli archiviati senza perdere i trasferimenti. Privata, senza account né pubblicità.
+```
+
+**What's New:**
+
 ```
 • Elimina una categoria scegliendo dove vanno i suoi movimenti, ricorrenti e predefiniti
 • I portafogli archiviati in un pannello a parte, dal pulsante della scatola
@@ -62,6 +110,14 @@ copy button.
 ```
 
 ## 日本語
+
+**Promotional text:**
+
+```
+新機能：取引の移動先を選んでカテゴリを削除、振替を残したままアーカイブ済みのウォレットを削除できます。アカウント不要、広告なしで、データは端末だけに。
+```
+
+**What's New:**
 
 ```
 • カテゴリを削除：取引、定期取引、デフォルトの移動先のカテゴリを選べます
@@ -72,6 +128,14 @@ copy button.
 
 ## 한국어
 
+**Promotional text:**
+
+```
+새로운 기능: 거래를 옮길 곳을 골라 카테고리를 삭제하고, 이체는 남긴 채 보관된 지갑을 삭제하세요. 계정도 광고도 없이 데이터는 기기에만.
+```
+
+**What's New:**
+
 ```
 • 카테고리 삭제: 거래, 반복 거래, 기본값을 옮길 카테고리를 선택하세요
 • 보관된 지갑은 상자 버튼으로 여는 별도 시트에서
@@ -80,6 +144,14 @@ copy button.
 ```
 
 ## 简体中文
+
+**Promotional text:**
+
+```
+新功能：删除分类时可选择记录转入的分类，删除已归档的钱包时保留其转账。无需账户，无广告，数据只保存在设备上。
+```
+
+**What's New:**
 
 ```
 • 删除分类：选择其记录、周期记录和默认设置转入哪个分类
