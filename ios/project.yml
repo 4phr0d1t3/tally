@@ -12,7 +12,7 @@ settings:
   base:
     PRODUCT_NAME: Tally
     PRODUCT_BUNDLE_IDENTIFIER: io.github.4phr0d1t3.tally
-    MARKETING_VERSION: "1.4.0"
+    MARKETING_VERSION: "1.4.1"
     CURRENT_PROJECT_VERSION: "1"
     INFOPLIST_FILE: Info.plist
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -64,6 +64,9 @@ targets:
         buildPhase: resources
       - path: Resources/zh-Hans.lproj
         buildPhase: resources
+      # The icon: Icon Composer layers (Liquid Glass on iOS 26). Xcode makes
+      # the flat icon for earlier iOS from it.
+      - path: AppIcon.icon
       - path: Assets.xcassets
       - path: PrivacyInfo.xcprivacy
         buildPhase: resources
