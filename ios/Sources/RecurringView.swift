@@ -25,7 +25,7 @@ struct RecurringView: View {
                         stopping = r
                         confirmStop = true
                     }
-                    .tint(.red)
+                    .tint(Look.red)
                 }
             }
         }

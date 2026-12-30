@@ -155,7 +155,12 @@ struct ReminderForm: View {
     @State private var loaded = false
     @State private var denied = false
     @State private var confirmDelete = false
+    /// What the form had when it opened.
+    @State private var opened: [AnyHashable]?
     @FocusState private var focus: FormField?
+
+    private var written: [AnyHashable] { [reminder.text, kind, weekday, day, time] }
+    private var changed: Bool { opened != nil && opened != written }
 
     private static let suggestions: [String.LocalizationValue] = [
         "Log today's expenses",
@@ -206,7 +211,8 @@ struct ReminderForm: View {
             cancel: { dismiss() }, save: save,
             remove: editing == nil
                 ? nil : Removal(icon: "trash", label: "Delete reminder", action: { confirmDelete = true }),
-            keyboard: focus != nil, hideKeyboard: { focus = nil })
+            keyboard: focus != nil, hideKeyboard: { focus = nil },
+            changed: changed)
         .alert("Delete this reminder?", isPresented: $confirmDelete) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) {
@@ -233,6 +239,7 @@ struct ReminderForm: View {
                 reminder.text = String(localized: Self.suggestions[0])
             }
             time = Calendar.current.date(from: DateComponents(hour: reminder.hour, minute: reminder.minute)) ?? .now
+            opened = written
         }
     }
 

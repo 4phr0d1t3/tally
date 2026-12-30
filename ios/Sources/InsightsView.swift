@@ -176,7 +176,7 @@ struct InsightsView: View {
                 let dx = drag.translation.width
                 guard !nav.insightsEditing, store.canShift, abs(dx) > 80,
                       abs(dx) > abs(drag.translation.height) * 2 else { return }
-                withAnimation(.snappy) { store.shift(dx < 0 ? 1 : -1) }
+                animate(.snappy) { store.shift(dx < 0 ? 1 : -1) }
             }
     }
 }
@@ -193,12 +193,12 @@ struct InsightsLayoutButton: View {
                 systemImage: "slider.horizontal.3", label: "Arrange cards",
                 tint: nav.insightsEditing ? store.accent : nil
             ) {
-                withAnimation { nav.insightsEditing.toggle() }
+                animate { nav.insightsEditing.toggle() }
             }
             .accessibilityAddTraits(nav.insightsEditing ? .isSelected : [])
         } else {
             Button("Arrange cards", systemImage: "slider.horizontal.3") {
-                withAnimation { nav.insightsEditing.toggle() }
+                animate { nav.insightsEditing.toggle() }
             }
         }
     }
@@ -226,7 +226,7 @@ private struct Summary: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("Income").font(.subheadline).foregroundStyle(.secondary)
-                    Text(insights.income.text).font(.title2.bold()).monospacedDigit().foregroundStyle(.green)
+                    Text(insights.income.text).font(.title2.bold()).monospacedDigit().foregroundStyle(Look.green)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     if let before = insights.incomeBefore {
                         Versus(now: insights.income.cents, before: before.cents, upIsGood: true)
@@ -255,7 +255,7 @@ private struct Summary: View {
                             }
                         }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(over > 0 ? Color.red : Color.green)
+                        .foregroundStyle(over > 0 ? Look.red : Look.green)
                     }
                     // A share for drawing, not money.
                     Bar(
@@ -287,7 +287,7 @@ private struct Versus: View {
                 Text("\((abs(delta) * 100 + before / 2) / before)% vs. before")
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(good == nil ? Color.secondary : good == true ? Color.green : Color.red)
+            .foregroundStyle(good == nil ? Color.secondary : good == true ? Look.green : Look.red)
         }
     }
 }
@@ -344,7 +344,7 @@ private struct ByGroupChart: View {
                     .onTapGesture { location in
                         guard let frame = proxy.plotFrame else { return }
                         let group = tapped(location, in: geo[frame])
-                        withAnimation(.snappy) { open = open == group ? nil : group }
+                        animate(.snappy) { open = open == group ? nil : group }
                     }
             }
         }
@@ -352,7 +352,7 @@ private struct ByGroupChart: View {
         .padding(.vertical, 8)
         ForEach(insights.byGroup, id: \.group) { share in
             Button {
-                withAnimation(.snappy) { open = open == share.group ? nil : share.group }
+                animate(.snappy) { open = open == share.group ? nil : share.group }
             } label: {
                 HStack(spacing: 12) {
                     Circle()
@@ -444,7 +444,7 @@ private struct ChangeRow: View {
                     }
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(delta > 0 ? Color.red : delta < 0 ? Color.green : Color.secondary)
+                .foregroundStyle(delta > 0 ? Look.red : delta < 0 ? Look.green : Color.secondary)
             }
         }
     }
@@ -482,10 +482,10 @@ private struct MonthsChart: View {
                     .foregroundStyle(.secondary)
                 HStack(spacing: 16) {
                     Label { Text(store.book.formatMoney(cents: shown.incomeCents)) } icon: {
-                        Circle().fill(.green).frame(width: 10, height: 10)
+                        Circle().fill(Look.green).frame(width: 10, height: 10)
                     }
                     Label { Text(store.book.formatMoney(cents: shown.expenseCents)) } icon: {
-                        Circle().fill(.red).frame(width: 10, height: 10)
+                        Circle().fill(Look.red).frame(width: 10, height: 10)
                     }
                 }
                 .font(.headline.monospacedDigit())
@@ -502,7 +502,7 @@ private struct MonthsChart: View {
                 .cornerRadius(3)
                 .opacity(selected == nil || selected == p.month ? 1 : 0.35)
         }
-        .chartForegroundStyleScale(["income": Color.green, "expense": Color.red])
+        .chartForegroundStyleScale(["income": Look.green, "expense": Look.red])
         .chartLegend(.hidden)
         .chartXAxis {
             AxisMarks(values: .stride(by: .month, count: 2)) { _ in
@@ -513,8 +513,8 @@ private struct MonthsChart: View {
         .frame(height: 220)
         .padding(.vertical, 8)
         HStack(spacing: 16) {
-            Label { Text("Income") } icon: { Circle().fill(.green).frame(width: 10, height: 10) }
-            Label { Text("Expense") } icon: { Circle().fill(.red).frame(width: 10, height: 10) }
+            Label { Text("Income") } icon: { Circle().fill(Look.green).frame(width: 10, height: 10) }
+            Label { Text("Expense") } icon: { Circle().fill(Look.red).frame(width: 10, height: 10) }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -546,7 +546,7 @@ extension View {
                            }) {
                             picked = monthDate(m)
                         }
-                        withAnimation(.snappy) {
+                        animate(.snappy) {
                             selected.wrappedValue = selected.wrappedValue == picked ? nil : picked
                         }
                     }
@@ -578,7 +578,7 @@ private struct NetWorthChart: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(verbatim: (change >= 0 ? "+" : "") + store.book.formatMoney(cents: change))
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(change >= 0 ? Color.green : Color.red)
+                        .foregroundStyle(change >= 0 ? Look.green : Look.red)
                     Text("since \(monthDate(first).formatted(.dateTime.month(.abbreviated).year()))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -638,7 +638,7 @@ private struct SavingsRateChart: View {
                 Text(verbatim: "\(shown.rate)%")
                     .font(.title2.bold())
                     .monospacedDigit()
-                    .foregroundStyle(shown.rate >= 0 ? Color.green : Color.red)
+                    .foregroundStyle(shown.rate >= 0 ? Look.green : Look.red)
                 Spacer()
                 Text(shown.month.formatted(.dateTime.month(.wide).year()))
                     .font(.subheadline)
@@ -646,7 +646,7 @@ private struct SavingsRateChart: View {
             }
             Chart(rated, id: \.month) { p in
                 BarMark(x: .value("Month", p.month, unit: .month), y: .value("Rate", Double(p.rate)))
-                    .foregroundStyle(p.rate >= 0 ? Color.green : Color.red)
+                    .foregroundStyle(p.rate >= 0 ? Look.green : Look.red)
                     .cornerRadius(3)
                     .opacity(selected == nil || selected == p.month ? 1 : 0.35)
             }
@@ -710,7 +710,7 @@ private struct WeekdayChart: View {
                                let label: String = proxy.value(atX: location.x - geo[frame].origin.x) {
                                 picked = days.first { name($0.weekday) == label }?.weekday
                             }
-                            withAnimation(.snappy) { selected = selected == picked ? nil : picked }
+                            animate(.snappy) { selected = selected == picked ? nil : picked }
                         }
                 }
             }
@@ -746,7 +746,7 @@ private struct ComingList: View {
                 Text(coming.expected.text)
                     .font(.title3.bold())
                     .monospacedDigit()
-                    .foregroundStyle(change > 0 ? Color.green : change < 0 ? Color.red : Color.primary)
+                    .foregroundStyle(change > 0 ? Look.green : change < 0 ? Look.red : Color.primary)
             }
         }
         .lineLimit(1)

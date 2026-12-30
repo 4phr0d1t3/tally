@@ -19,7 +19,7 @@ struct ColorsPage: View {
                             Swatch(rgb: c.rgb)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(Text("Color"))
+                        .accessibilityLabel(Text(verbatim: Color(hex: c.rgb).spoken))
                     }
                     AddSwatch { nav.sheet = .color(nil) }
                 }
@@ -47,6 +47,8 @@ struct ColorSheet: View {
     var onCreate: ((UInt8) -> Void)?
     @State private var rgb: UInt32 = 0x5E9FF0
     @State private var loaded = false
+    /// The color when it opened.
+    @State private var opened: UInt32?
     @State private var confirmDelete = false
     @State private var inUse = false
     @State private var error: String?
@@ -76,7 +78,7 @@ struct ColorSheet: View {
         .formControls(
             cancel: { dismiss() }, save: save,
             remove: index == nil ? nil : Removal(icon: "trash", label: "Delete color", action: askDelete),
-            keyboard: false, hideKeyboard: {})
+            keyboard: false, hideKeyboard: {}, changed: opened != nil && opened != rgb)
         .alert("Delete this color?", isPresented: $confirmDelete) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive, action: delete)
@@ -93,6 +95,7 @@ struct ColorSheet: View {
             if let index, let c = store.colors.first(where: { $0.index == index }) {
                 rgb = c.rgb
             }
+            opened = rgb
         }
     }
 
