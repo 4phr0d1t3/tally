@@ -72,22 +72,6 @@ struct MovementForm: View {
     /// A transfer's deleted wallets: they stay, and can't be changed.
     @State private var deletedFrom: String?
     @State private var deletedTo: String?
-    /// Its name and amount before any change, to say which one is deleted.
-    @State private var savedName = ""
-    @State private var savedAmount = ""
-    /// What the form had when it opened.
-    @State private var opened: [AnyHashable]?
-
-    /// What would be lost by closing: of a new one, only what was typed.
-    private var written: [AnyHashable] {
-        let typed: [AnyHashable] = [cents, name]
-        guard editing != nil || schedule != nil else { return typed }
-        let what: [AnyHashable] = [kind, category, from, to, Day(date), outOfBudget]
-        let when: [AnyHashable] = [repeats, everyDays, weekday, monthDay, ends, Day(until), notify, notifyTime]
-        return typed + what + when
-    }
-    private var changed: Bool { opened != nil && opened != written }
-    private var deleteTitle: LocalizedStringKey { "Delete \(savedName), \(savedAmount)?" }
 
     var body: some View {
         Form {
@@ -172,9 +156,8 @@ struct MovementForm: View {
         .scrollDismissesKeyboard(.interactively)
         .formControls(
             cancel: { dismiss() }, save: save, remove: removal,
-            keyboard: focus != nil, hideKeyboard: { focus = nil },
-            changed: changed)
-        .alert(deleteTitle, isPresented: $confirmDelete) {
+            keyboard: focus != nil, hideKeyboard: { focus = nil })
+        .alert("Delete this movement?", isPresented: $confirmDelete) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive, action: delete)
         }
@@ -334,9 +317,6 @@ struct MovementForm: View {
         to = store.transferTo(from: from)
         if let index = editing, let m = try? store.book.movementInput(index: index) {
             fill(m)
-            let named = m.kind == .transfer ? String(localized: "Transfer") : m.category.flatMap { store.category($0)?.name }
-            savedName = m.name.isEmpty ? named ?? String(localized: "Movement") : m.name
-            savedAmount = store.book.formatMoney(cents: m.amountCents)
             madeBy = store.book.madeBy(index: index)
             if m.kind == .transfer {
                 let deleted = { (w: UInt16) in store.book.walletInfo(index: w).flatMap { $0.deleted ? $0.name : nil } }
@@ -370,7 +350,6 @@ struct MovementForm: View {
         if !weekdayPicked { weekday = Self.weekday(of: date) }
         if !monthDayPicked { monthDay = Calendar.current.component(.day, from: date) }
         refreshQuick()
-        opened = written
     }
 
     private var repeatValue: Repeat {
@@ -529,7 +508,7 @@ struct WeekdayChoice: View {
                 } label: {
                     Text(letters[d % 7])
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(on ? store.accent.ink : Color.primary)
+                        .foregroundStyle(on ? Color.white : Color.primary)
                         .frame(width: 34, height: 34)
                         .background(on ? store.accent : Color(.tertiarySystemFill), in: Circle())
                         .frame(maxWidth: .infinity)
@@ -563,12 +542,7 @@ struct WalletForm: View {
     @State private var loaded = false
     @State private var error: String?
     @State private var confirmArchive = false
-    /// What the form had when it opened.
-    @State private var opened: [AnyHashable]?
     @FocusState private var focus: FormField?
-
-    private var written: [AnyHashable] { [name, icon, color, savings, cents, debt] }
-    private var changed: Bool { opened != nil && opened != written }
 
     var body: some View {
         Form {
@@ -582,7 +556,7 @@ struct WalletForm: View {
                         .submitLabel(.done)
                 }
                 IconSwitch(selection: $savings, options: [
-                    .init(value: false, icon: "cart.fill", color: Look.green, label: "Spending"),
+                    .init(value: false, icon: "cart.fill", color: .green, label: "Spending"),
                     .init(value: true, icon: "lock.fill", color: .blue, label: "Savings"),
                 ])
             }
@@ -591,8 +565,8 @@ struct WalletForm: View {
             Section {
                 MoneyField(cents: $cents, focus: $focus)
                 IconSwitch(selection: $debt, options: [
-                    .init(value: false, icon: "plus", color: Look.green, label: "In your favor"),
-                    .init(value: true, icon: "minus", color: Look.red, label: "Debt"),
+                    .init(value: false, icon: "plus", color: .green, label: "In your favor"),
+                    .init(value: true, icon: "minus", color: .red, label: "Debt"),
                 ])
             } header: {
                 Text(editing == nil ? "Starting balance" : "Balance")
@@ -618,8 +592,7 @@ struct WalletForm: View {
         .scrollDismissesKeyboard(.interactively)
         .formControls(
             cancel: { dismiss() }, save: save, remove: editing == nil ? nil : Removal(icon: "archivebox", label: "Archive wallet", action: { confirmArchive = true }),
-            keyboard: focus != nil, hideKeyboard: { focus = nil },
-            changed: changed)
+            keyboard: focus != nil, hideKeyboard: { focus = nil })
         .alert("Archive this wallet?", isPresented: $confirmArchive) {
             Button("Cancel", role: .cancel) {}
             Button("Archive", role: .destructive, action: archive)
@@ -639,7 +612,6 @@ struct WalletForm: View {
             } else {
                 color = store.existingColor(color)
             }
-            opened = written
         }
     }
 
@@ -696,12 +668,7 @@ struct CategoryForm: View {
     @State private var error: String?
     /// Where its movements go, then deleting it, in a sheet of its own.
     @State private var deleting = false
-    /// What the form had when it opened.
-    @State private var opened: [AnyHashable]?
     @FocusState private var focus: FormField?
-
-    private var written: [AnyHashable] { [name, group, icon, newType, typeColor] }
-    private var changed: Bool { opened != nil && opened != written }
 
     var body: some View {
         Form {
@@ -763,8 +730,7 @@ struct CategoryForm: View {
         .scrollDismissesKeyboard(.interactively)
         .formControls(
             cancel: { dismiss() }, save: save, remove: (editing?.locked ?? true) ? nil : Removal(icon: "trash", label: "Delete category", action: { deleting = true }),
-            keyboard: focus != nil, hideKeyboard: { focus = nil },
-            changed: changed)
+            keyboard: focus != nil, hideKeyboard: { focus = nil })
         .sheet(isPresented: $deleting) {
             if let c = editing {
                 NavigationStack {
@@ -785,7 +751,6 @@ struct CategoryForm: View {
                 icon = c.icon
             }
             typeColor = store.existingColor(typeColor)
-            opened = written
         }
     }
 
@@ -850,7 +815,7 @@ struct DeleteCategory: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Delete", systemImage: "trash", role: .destructive) { confirm = true }
-                    .tint(Look.red)
+                    .tint(.red)
             }
         }
         .alert("Delete this category?", isPresented: $confirm) {
@@ -879,12 +844,7 @@ struct GroupForm: View {
     @State private var color: UInt8 = 0
     @State private var loaded = false
     @State private var error: String?
-    /// What the form had when it opened.
-    @State private var opened: [AnyHashable]?
     @FocusState private var focus: FormField?
-
-    private var written: [AnyHashable] { [name, color] }
-    private var changed: Bool { opened != nil && opened != written }
 
     var body: some View {
         Form {
@@ -903,15 +863,13 @@ struct GroupForm: View {
         .scrollDismissesKeyboard(.interactively)
         .formControls(
             cancel: { dismiss() }, save: save, remove: nil,
-            keyboard: focus != nil, hideKeyboard: { focus = nil },
-            changed: changed)
+            keyboard: focus != nil, hideKeyboard: { focus = nil })
         .errorAlert($error)
         .onAppear {
             guard !loaded else { return }
             loaded = true
             name = group.name
             color = group.color
-            opened = written
         }
     }
 
@@ -936,7 +894,7 @@ struct FormToolbar: ToolbarContent {
         }
         ToolbarItem(placement: .confirmationAction) {
             Button("Save", systemImage: "checkmark", action: save)
-                .tint(Look.green)
+                .tint(.green)
         }
         if let hideKeyboard {
             ToolbarItem(placement: .primaryAction) {
@@ -1020,48 +978,40 @@ struct IconSwitch<Value: Hashable>: View {
     }
 
     @Binding var selection: Value
-    /// The chosen one also shows its name, and takes the room it needs.
-    var named = false
     let options: [Option]
-    @Namespace private var space
     /// What the capsule shows; it follows `selection` with an animation.
     @State private var shown: Value?
 
     var body: some View {
         let current = shown ?? selection
+        let index = options.firstIndex { $0.value == current } ?? 0
         HStack(spacing: 0) {
             ForEach(options.indices, id: \.self) { i in
                 let option = options[i]
                 let on = current == option.value
                 Button {
-                    animate(.snappy(duration: 0.25)) { shown = option.value }
+                    withAnimation(.snappy(duration: 0.25)) { shown = option.value }
                     var now = Transaction()
                     now.disablesAnimations = true
                     withTransaction(now) { selection = option.value }
                 } label: {
-                    HStack(spacing: 6) {
-                        Glyph(name: option.icon, size: 36)
-                        if named && on {
-                            Text(option.label)
-                                .font(.subheadline.weight(.semibold))
-                                .lineLimit(1)
-                                .fixedSize()
-                                // Larger, it would push the others out.
-                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                        }
-                    }
-                    .padding(.horizontal, named && on ? 14 : 0)
-                    .foregroundStyle(on ? option.color.ink : option.color)
-                    .frame(maxWidth: .infinity, minHeight: 36)
-                    // One capsule for all: it slides to the chosen one.
-                    .background {
-                        if on { Capsule().fill(option.color).matchedGeometryEffect(id: "chosen", in: space) }
-                    }
-                    .contentShape(Capsule())
+                    Glyph(name: option.icon, size: 36)
+                        .foregroundStyle(on ? Color.white : option.color)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(option.label))
                 .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .background(alignment: .leading) {
+            GeometryReader { g in
+                let width = g.size.width / CGFloat(max(options.count, 1))
+                Capsule()
+                    .fill(options[index].color)
+                    .frame(width: width)
+                    .offset(x: width * CGFloat(index))
             }
         }
         .padding(3)
@@ -1074,11 +1024,11 @@ struct IconSwitch<Value: Hashable>: View {
 
 extension IconSwitch where Value == MoveKind {
     /// Income, expense or transfer: up and green, down and red, right and
-    /// blue. The chosen one says its name.
+    /// blue.
     init(kind: Binding<MoveKind>) {
-        self.init(selection: kind, named: true, options: [
-            Option(value: .income, icon: "arrow.up", color: Look.green, label: "Income"),
-            Option(value: .expense, icon: "arrow.down", color: Look.red, label: "Expense"),
+        self.init(selection: kind, options: [
+            Option(value: .income, icon: "arrow.up", color: .green, label: "Income"),
+            Option(value: .expense, icon: "arrow.down", color: .red, label: "Expense"),
             Option(value: .transfer, icon: "arrow.right", color: .blue, label: "Transfer"),
         ])
     }
@@ -1102,11 +1052,10 @@ struct Removal {
 extension View {
     func formControls(
         cancel: @escaping () -> Void, save: @escaping () -> Void, remove: Removal?,
-        keyboard: Bool, hideKeyboard: @escaping () -> Void, changed: Bool = false
+        keyboard: Bool, hideKeyboard: @escaping () -> Void
     ) -> some View {
         modifier(FormControls(
-            cancel: cancel, save: save, remove: remove, focused: keyboard, hideKeyboard: hideKeyboard,
-            changed: changed))
+            cancel: cancel, save: save, remove: remove, focused: keyboard, hideKeyboard: hideKeyboard))
     }
 }
 
@@ -1122,10 +1071,6 @@ struct FormControls: ViewModifier {
     let remove: Removal?
     let focused: Bool
     let hideKeyboard: () -> Void
-    /// Something would be lost by closing: swiping the sheet down does not
-    /// close it, and Cancel asks first.
-    let changed: Bool
-    @State private var asking = false
     @State private var keyboard = false
     /// Off while a page is pushed over the form: the column is placed in
     /// screen coordinates, so it would stay over that page.
@@ -1137,27 +1082,18 @@ struct FormControls: ViewModifier {
             .onDisappear { onTop = false }
             .toolbar {
                 if !nav.rail {
-                    FormToolbar(cancel: close, save: save, hideKeyboard: focused ? hideKeyboard : nil)
+                    FormToolbar(cancel: cancel, save: save, hideKeyboard: focused ? hideKeyboard : nil)
                 }
             }
             .overlay {
                 if nav.rail && onTop { column }
             }
-            .interactiveDismissDisabled(changed)
-            .alert("Discard changes?", isPresented: $asking) {
-                Button("Keep editing", role: .cancel) {}
-                Button("Discard", role: .destructive, action: cancel)
-            }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                animate { keyboard = true }
+                withAnimation { keyboard = true }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                animate { keyboard = false }
+                withAnimation { keyboard = false }
             }
-    }
-
-    private func close() {
-        if changed { asking = true } else { cancel() }
     }
 
     /// Placed in screen coordinates. The red button keeps its corner, where
@@ -1168,12 +1104,12 @@ struct FormControls: ViewModifier {
             let frame = g.frame(in: .global)
             let x = nav.railCenterX - frame.minX - RoundButton.size / 2
             VStack(spacing: 12) {
-                RoundButton(systemImage: "checkmark", label: "Save", tint: Look.green, action: save)
-                RoundButton(systemImage: "xmark", label: "Cancel", action: close)
+                RoundButton(systemImage: "checkmark", label: "Save", tint: .green, action: save)
+                RoundButton(systemImage: "xmark", label: "Cancel", action: cancel)
             }
             .offset(x: x, y: nav.railTop - frame.minY)
             if let remove {
-                RoundButton(systemImage: remove.icon, label: remove.label, tint: Look.red, action: remove.action)
+                RoundButton(systemImage: remove.icon, label: remove.label, tint: .red, action: remove.action)
                     .offset(x: x, y: nav.screenHeight - 38 - RoundButton.size - frame.minY)
             }
             if keyboard {
@@ -1486,8 +1422,6 @@ struct ColorGrid: View {
                     Swatch(rgb: c.rgb, chosen: selection == index)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: Color(hex: c.rgb).spoken))
-                .accessibilityAddTraits(selection == index ? .isSelected : [])
             }
             AddSwatch { adding = true }
         }
@@ -1541,7 +1475,7 @@ struct Swatch: View {
             .overlay {
                 if chosen {
                     Glyph(name: "checkmark", size: IconGrid.size)
-                        .foregroundStyle(Color(hex: rgb).ink)
+                        .foregroundStyle(.white)
                 }
             }
     }
@@ -1619,8 +1553,8 @@ struct FiltersView: View {
     }
 
     private static let kinds: [(MoveKind, String, Color, LocalizedStringKey)] = [
-        (.income, "arrow.up", Look.green, "Income"),
-        (.expense, "arrow.down", Look.red, "Expense"),
+        (.income, "arrow.up", .green, "Income"),
+        (.expense, "arrow.down", .red, "Expense"),
         (.transfer, "arrow.right", .blue, "Transfer"),
     ]
 
@@ -1794,7 +1728,7 @@ private struct TextLimit: ViewModifier {
                 if used >= max - 8 {
                     Text(verbatim: "\(used)/\(max)")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(used >= max ? Look.red : Color.secondary)
+                        .foregroundStyle(used >= max ? Color.red : Color.secondary)
                         .allowsHitTesting(false)
                 }
             }

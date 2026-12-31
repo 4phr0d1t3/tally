@@ -138,8 +138,6 @@ private struct WalletRow: View {
 struct TotalsPager: View {
     @Environment(Store.self) private var store
     @State private var page = 0
-    /// Room for the title and the total, more with larger text.
-    @ScaledMetric(relativeTo: .largeTitle) private var height: CGFloat = 80
 
     private struct Page {
         let title: LocalizedStringKey
@@ -180,7 +178,7 @@ struct TotalsPager: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                .frame(height: height)
+                .frame(height: 80)
                 HStack(spacing: 7) {
                     ForEach(pages.indices, id: \.self) { i in
                         Circle()
@@ -188,7 +186,7 @@ struct TotalsPager: View {
                             .frame(width: 7, height: 7)
                     }
                 }
-                .animation(Motion.calm(.snappy), value: page)
+                .animation(.snappy, value: page)
                 .accessibilityHidden(true)
             }
             .padding(.vertical, 4)

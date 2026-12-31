@@ -115,7 +115,6 @@ final class Nav {
 
 struct RootView: View {
     @Environment(Store.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var nav = Nav()
     @State private var railWidth: CGFloat = 0
     /// The column's width the last time the system gave one: what Split
@@ -187,7 +186,6 @@ struct RootView: View {
                     .onChange(of: g.size) { _, new in measure(g.safeAreaInsets, size: new) }
             }
         }
-        .onChange(of: reduceMotion, initial: true) { _, on in Motion.reduced = on }
         .sheet(item: $nav.sheet) { sheet in
             SheetView(sheet: sheet)
                 .safeAreaPadding(.leading, nav.reserved)
@@ -323,8 +321,8 @@ struct Rail: View {
         // From the screen's edges.
         .padding(.top, top)
         .padding(.bottom, 38)
-        .animation(Motion.calm(.default), value: nav.plus)
-        .animation(Motion.calm(.default), value: nav.canGoBack)
+        .animation(.default, value: nav.plus)
+        .animation(.default, value: nav.canGoBack)
     }
 }
 
@@ -400,18 +398,18 @@ struct RailTabs: View {
                 .onChanged { drag in
                     if !pressing {
                         ticks += 1
-                        animate(spring) { pressing = true }
+                        withAnimation(spring) { pressing = true }
                         hold = Task {
                             try? await Task.sleep(for: .milliseconds(800))
                             if !Task.isCancelled && pressing {
-                                animate(spring) { showLabels = true }
+                                withAnimation(spring) { showLabels = true }
                             }
                         }
                     }
                     let under = tab(at: drag.location.y)
                     if under != hovered {
                         if hovered != nil { ticks += 1 }
-                        animate(spring) { hovered = under }
+                        withAnimation(spring) { hovered = under }
                     }
                 }
                 .onEnded { drag in
@@ -422,7 +420,7 @@ struct RailTabs: View {
                     var now = Transaction()
                     now.disablesAnimations = true
                     withTransaction(now) { nav.tab = picked }
-                    animate(spring) {
+                    withAnimation(spring) {
                         pressing = false
                         hovered = nil
                         showLabels = false
@@ -473,7 +471,7 @@ struct MovementSearchButton: View {
             if store.searching {
                 closeMovementSearch(store)
             } else {
-                animate { store.startSearch() }
+                withAnimation { store.startSearch() }
             }
         }
         .accessibilityAddTraits(store.searching ? .isSelected : [])
@@ -510,7 +508,7 @@ struct CategorySearchButton: View {
                 UIApplication.shared.sendAction(
                     #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
-            animate {
+            withAnimation {
                 nav.categorySearching.toggle()
                 if !nav.categorySearching { nav.categoryQuery = "" }
             }
@@ -528,7 +526,7 @@ struct EditBudgetButton: View {
             systemImage: "pencil", label: "Edit budget",
             tint: store.budgetEditing ? store.accent : nil
         ) {
-            animate { store.budgetEditing.toggle() }
+            withAnimation { store.budgetEditing.toggle() }
         }
         .accessibilityAddTraits(store.budgetEditing ? .isSelected : [])
     }
@@ -544,7 +542,7 @@ struct ReorderButton: View {
             systemImage: "arrow.up.arrow.down", label: "Reorder",
             tint: nav.reordering ? store.accent : nil
         ) {
-            animate { nav.reordering.toggle() }
+            withAnimation { nav.reordering.toggle() }
         }
         .accessibilityAddTraits(nav.reordering ? .isSelected : [])
     }
@@ -566,14 +564,14 @@ struct RoundButton: View {
 
     let systemImage: String
     let label: LocalizedStringKey
-    /// Filled with this color, its icon white or black: green saves, red removes.
+    /// Filled with this color and a white icon: green saves, red removes.
     var tint: Color?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Glyph(name: systemImage, size: Self.size)
-                .foregroundStyle(tint?.ink ?? Color.primary)
+                .foregroundStyle(tint == nil ? Color.primary : Color.white)
                 .frame(width: Self.size, height: Self.size)
                 .contentShape(Circle())
         }

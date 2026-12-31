@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// How things look. The files store icons and colors as numbers: positions
 /// in these lists. Never reorder them; only append.
@@ -192,21 +191,13 @@ enum Look {
     /// The tip jar's: the system's pink reads as red, more so under glass.
     static let pink = Color(hex: 0xFF6EB4)
 
-    /// Green and red to write with and to fill buttons: darker in light
-    /// mode, where the system's are too pale to read on white (2.2 and 3.6
-    /// to 1; the least is 4.5). In dark mode, the system's.
-    static let green = Color(light: 0x1E7B34, dark: .systemGreen)
-    static let red = Color(light: 0xD70015, dark: .systemRed)
-    /// The same for yellow: close to the limit.
-    static let amber = Color(light: 0x8A5A00, dark: .systemYellow)
-
     static func symbol(_ icon: UInt8) -> String {
         icons.indices.contains(Int(icon)) ? icons[Int(icon)] : icons[0]
     }
 
     /// A balance's color: green above zero (blue for savings), red below.
     static func moneyColor(_ cents: Int64, savings: Bool = false) -> Color {
-        cents > 0 ? (savings ? .blue : green) : cents < 0 ? red : .primary
+        cents > 0 ? (savings ? .blue : .green) : cents < 0 ? .red : .primary
     }
 
     /// Default names of the category groups, in the order of Rust's `Group`.
@@ -235,55 +226,9 @@ extension Color {
             green: Double((hex >> 8) & 0xFF) / 255,
             blue: Double(hex & 0xFF) / 255)
     }
-
-    /// One color for light mode and another for dark mode.
-    init(light: UInt32, dark: UIColor) {
-        let pale = UIColor(Color(hex: light))
-        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark.resolvedColor(with: $0) : pale })
-    }
-
-    /// What reads over this color: white, or black where white would not
-    /// reach 4.5 to 1. The system's blue keeps white, as in Apple's buttons.
-    var ink: Color {
-        let back = UIColor(self)
-        return Color(uiColor: UIColor { traits in
-            let shown = back.resolvedColor(with: traits)
-            let blue = UIColor.systemBlue.resolvedColor(with: traits)
-            return shown == blue || 1.05 / (shown.luminance + 0.05) >= 4.5 ? .white : .black
-        })
-    }
-
-    /// Its name for VoiceOver, in the iPhone's language.
-    var spoken: String { UIColor(self).accessibilityName }
 }
 
-extension UIColor {
-    /// How bright it is, from 0 to 1, as WCAG measures contrast.
-    fileprivate var luminance: CGFloat {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        getRed(&r, green: &g, blue: &b, alpha: &a)
-        func linear(_ v: CGFloat) -> CGFloat {
-            let v = min(max(v, 0), 1)
-            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-    }
-}
-
-/// Reduce Motion, from the iPhone's settings: `RootView` keeps it up to date.
-enum Motion {
-    static var reduced = false
-
-    /// None with Reduce Motion: things change place at once.
-    static func calm(_ animation: Animation?) -> Animation? { reduced ? nil : animation }
-}
-
-/// `withAnimation`, unless Reduce Motion is on.
-func animate<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
-    try withAnimation(Motion.calm(animation), body)
-}
-
-/// An icon on a colored circle, white or black, whichever reads better.
+/// A white icon on a colored circle.
 ///
 /// `filled: false` is the same icon in its color on a pale circle, for
 /// pickers.
@@ -296,7 +241,7 @@ struct Badge: View {
 
     var body: some View {
         Glyph(name: Look.symbol(icon), size: size)
-            .foregroundStyle(filled ? color.ink : color)
+            .foregroundStyle(filled ? Color.white : color)
             .frame(width: size, height: size)
             .background(filled ? color : color.opacity(0.18), in: Circle())
     }

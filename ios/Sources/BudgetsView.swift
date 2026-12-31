@@ -46,7 +46,7 @@ struct BudgetsView: View {
                                 ForEach(view.unplannedCategories, id: \.category) { spend in
                                     if let c = store.category(spend.category) {
                                         Button {
-                                            animate { store.budgetEditing = true }
+                                            withAnimation { store.budgetEditing = true }
                                             nav.sheet = .plan(.category(index: c.index))
                                         } label: {
                                             HStack(spacing: 12) {
@@ -100,7 +100,7 @@ struct BudgetsView: View {
                             "Edit budget",
                             systemImage: store.budgetEditing ? "pencil.circle.fill" : "pencil"
                         ) {
-                            animate { store.budgetEditing.toggle() }
+                            withAnimation { store.budgetEditing.toggle() }
                         }
                     }
                 }
@@ -114,7 +114,7 @@ struct BudgetsView: View {
             .onEnded { drag in
                 let dx = drag.translation.width
                 guard abs(dx) > 80, abs(dx) > abs(drag.translation.height) * 2 else { return }
-                animate(.snappy) { store.shiftBudget(dx < 0 ? 1 : -1) }
+                withAnimation(.snappy) { store.shiftBudget(dx < 0 ? 1 : -1) }
             }
     }
 }
@@ -135,7 +135,7 @@ struct MonthCapsule: View {
 
     private func arrow(_ icon: String, _ label: LocalizedStringKey, _ delta: Int32) -> some View {
         Button {
-            animate(.snappy) { store.shiftBudget(delta) }
+            withAnimation(.snappy) { store.shiftBudget(delta) }
         } label: {
             Glyph(name: icon, size: RoundButton.size)
                 .foregroundStyle(.primary)
@@ -153,7 +153,7 @@ struct BudgetMonth: View {
 
     var body: some View {
         Button {
-            animate(.snappy) { store.budgetToday() }
+            withAnimation(.snappy) { store.budgetToday() }
         } label: {
             Text(store.title(of: .month, around: store.budgetAnchor))
                 .font(.headline)
@@ -180,7 +180,7 @@ private struct BudgetSummary: View {
                     Spacer()
                     Text(view.unassigned.text)
                         .monospacedDigit()
-                        .foregroundStyle(view.unassigned.cents < 0 ? Look.red : Color.primary)
+                        .foregroundStyle(view.unassigned.cents < 0 ? Color.red : Color.primary)
                 }
             }
         }
@@ -241,7 +241,7 @@ private struct LeftText: View {
         } else {
             Text("Over by \(amount)")
                 .monospacedDigit()
-                .foregroundStyle(income ? Look.green : Look.red)
+                .foregroundStyle(income ? Color.green : Color.red)
         }
     }
 }
@@ -330,11 +330,11 @@ private struct Tile: View {
 /// How far into the plan: the type's color (green in the summary) while
 /// there is room, yellow near the end, red once overspent. For income, its
 /// color all along.
-func budgetColor(used: Int64, planned: Int64, income: Bool, base: Color = Look.green) -> Color {
+func budgetColor(used: Int64, planned: Int64, income: Bool, base: Color = .green) -> Color {
     if income { return base }
-    guard planned > 0 else { return used > 0 ? Look.red : base }
-    if used > planned { return Look.red }
-    return used * 10 >= planned * 8 ? Look.amber : base
+    guard planned > 0 else { return used > 0 ? .red : base }
+    if used > planned { return .red }
+    return used * 10 >= planned * 8 ? .yellow : base
 }
 
 /// A share for drawing, not money.
@@ -358,7 +358,7 @@ struct Bar: View {
             }
         }
         .frame(height: 8)
-        .animation(Motion.calm(.snappy), value: fraction)
+        .animation(.snappy, value: fraction)
     }
 }
 
@@ -437,12 +437,7 @@ struct PlanForm: View {
     @State private var loaded = false
     @State private var asking = false
     @State private var error: String?
-    /// What the form had when it opened.
-    @State private var opened: [AnyHashable]?
     @FocusState private var focus: FormField?
-
-    private var written: [AnyHashable] { [cents, period, rollover] }
-    private var changed: Bool { opened != nil && opened != written }
 
     private static let periods: [(LocalizedStringKey, Period)] = [
         ("Day", .day),
@@ -510,8 +505,7 @@ struct PlanForm: View {
                     asking = true
                 })
                 : nil,
-            keyboard: focus != nil, hideKeyboard: { focus = nil },
-            changed: changed)
+            keyboard: focus != nil, hideKeyboard: { focus = nil })
         .alert("Which periods?", isPresented: $asking) {
             Button("This period only") { save(onlyThisPeriod: true) }
             Button("From this period on") { save(onlyThisPeriod: false) }
@@ -531,7 +525,6 @@ struct PlanForm: View {
             } else {
                 focus = .amount
             }
-            opened = written
         }
     }
 

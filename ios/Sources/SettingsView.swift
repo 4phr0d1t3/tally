@@ -391,7 +391,7 @@ private struct SearchThenAdd: ViewModifier {
                         UIApplication.shared.sendAction(
                             #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     }
-                    animate { searching.toggle() }
+                    withAnimation { searching.toggle() }
                 }
                 RoundButton(systemImage: "chevron.left", label: "Back") { dismiss() }
             }
@@ -439,13 +439,11 @@ struct AccentGrid: View {
                 .overlay {
                     if store.accentIndex == accent {
                         Glyph(name: "checkmark", size: IconGrid.size)
-                            .foregroundStyle(color.ink)
+                            .foregroundStyle(.white)
                     }
                 }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: color.spoken))
-        .accessibilityAddTraits(store.accentIndex == accent ? .isSelected : [])
     }
 }
 

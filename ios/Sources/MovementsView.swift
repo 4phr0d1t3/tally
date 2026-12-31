@@ -81,7 +81,7 @@ struct MovementsView: View {
                 let dx = drag.translation.width
                 let dy = drag.translation.height
                 guard !store.searching, store.canShift, abs(dx) > 80, abs(dx) > abs(dy) * 2 else { return }
-                animate(.snappy) { store.shift(dx < 0 ? 1 : -1) }
+                withAnimation(.snappy) { store.shift(dx < 0 ? 1 : -1) }
             }
     }
 }
@@ -90,7 +90,7 @@ struct MovementsView: View {
 @MainActor
 func closeMovementSearch(_ store: Store) {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    animate { store.endSearch() }
+    withAnimation { store.endSearch() }
 }
 
 /// The filter button of the navigation bar; filled while filters are on.
@@ -146,7 +146,7 @@ struct PeriodCapsule: View {
 
     private func arrow(_ icon: String, _ label: LocalizedStringKey, _ delta: Int32) -> some View {
         Button {
-            animate(.snappy) { store.shift(delta) }
+            withAnimation(.snappy) { store.shift(delta) }
         } label: {
             Glyph(name: icon, size: RoundButton.size)
                 .foregroundStyle(.primary)
@@ -279,7 +279,7 @@ struct DayHeader: View {
             Text(title)
             Spacer()
             Text(day.totalText)
-                .foregroundStyle(day.totalCents > 0 ? Look.green : Color.secondary)
+                .foregroundStyle(day.totalCents > 0 ? Color.green : Color.secondary)
         }
     }
 
@@ -369,7 +369,7 @@ struct MovementRow: View {
 
     private var amountColor: Color {
         switch movement.kind {
-        case .income: Look.green
+        case .income: .green
         case .transfer: .secondary
         case .expense: .primary
         }
