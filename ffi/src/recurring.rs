@@ -13,7 +13,7 @@ use crate::book::{Book, State};
 use crate::dates::{day_number, from_day, from_day_number, timestamp_at, to_day, today};
 use crate::error::{BookError, Result};
 use crate::model::{
-    Coming, Money, MovementInput, Occurrence, RecurringInfo, RecurringInput, Repeat, move_kind,
+    Coming, Day, Money, MovementInput, Occurrence, RecurringInfo, RecurringInput, Repeat, move_kind,
 };
 
 /// Most movements one catch-up makes, so a schedule set far in the past
@@ -197,16 +197,18 @@ impl Book {
             .collect()
     }
 
-    /// What the repeating movements still to come this month will do to
-    /// the balance.
-    pub fn coming(&self) -> Coming {
+    /// What the repeating movements still to come in `anchor`'s month will
+    /// do to the balance. None for a month that is over.
+    pub fn coming(&self, anchor: Day) -> Option<Coming> {
         let s = self.lock();
         let today = today();
-        let last = today
-            .with_day(1)
-            .and_then(|d| d.checked_add_months(Months::new(1)))
-            .and_then(|d| d.pred_opt())
-            .unwrap_or(today);
+        let start = from_day(anchor)?.with_day(1)?;
+        let last = start.checked_add_months(Months::new(1))?.pred_opt()?;
+        if last < today {
+            return None;
+        }
+        let first = start.max(today);
+        let mut balance = s.balance();
         let mut all: Vec<(NaiveDate, u16, Record)> = Vec::new();
         for (index, x) in (0..=u16::MAX).zip(s.recurring.all()) {
             if x.is_stopped() {
@@ -220,27 +222,31 @@ impl Book {
             while let Some(d) = day.filter(|d| *d <= until) {
                 let mut r = record_of(x, timestamp_at(d, x.hour, x.minute)).with_schedule(index);
                 r.note = x.note;
-                all.push((d, index, r));
+                if d < first {
+                    balance += r.signed_cents();
+                } else {
+                    all.push((d, index, r));
+                }
                 day = step(x, d);
             }
         }
         all.sort_by_key(|(d, index, r)| (*d, r.timestamp, *index));
-        let balance = s.balance();
         let expected = balance + all.iter().map(|(_, _, r)| r.signed_cents()).sum::<i64>();
         let currency = s.settings.currency();
         let money = |cents: i64| Money {
             cents,
             text: currency.format(cents),
         };
-        Coming {
+        Some(Coming {
             movements: all
                 .iter()
                 .map(|(d, index, r)| s.movement(usize::from(*index), r, *d))
                 .collect(),
+            first: to_day(first),
             balance: money(balance),
             expected: money(expected),
             last: to_day(last),
-        }
+        })
     }
 }
 

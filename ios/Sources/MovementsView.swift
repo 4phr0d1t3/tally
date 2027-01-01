@@ -33,7 +33,7 @@ struct MovementsView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .simultaneousGesture(swipe)
-            .sensoryFeedback(.selection, trigger: store.anchor)
+            .sensoryFeedback(.selection, trigger: store.anchor) { _, _ in nav.shows(.movements) }
             .overlay {
                 if store.shownDays.isEmpty {
                     if store.searching && !store.query.isEmpty {

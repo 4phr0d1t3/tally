@@ -145,18 +145,33 @@ struct InsightsView: View {
             Section {
                 SpendingCalendar(days: i.days)
             } header: {
-                Text(card.title)
+                HStack {
+                    Text(card.title)
+                    Spacer()
+                    if let first = i.days.first {
+                        Text(first.day.date.formatted(.dateTime.month(.wide).year()))
+                    }
+                }
             } footer: {
                 Text("Tap a day to see its movements.")
             }
         case .coming:
             if let coming = store.coming {
+                let underWay = Calendar.current.isDateInToday(coming.first.date)
                 Section {
-                    ComingList(coming: coming)
+                    ComingList(coming: coming, underWay: underWay)
                 } header: {
-                    Text(card.title)
+                    HStack {
+                        Text(underWay ? card.title : "Recurring")
+                        Spacer()
+                        Text(coming.last.date.formatted(.dateTime.month(.wide).year()))
+                    }
                 } footer: {
-                    Text("Your repeating movements from tomorrow to the end of the month.")
+                    if underWay {
+                        Text("Your repeating movements from tomorrow to the end of the month.")
+                    } else {
+                        Text("Your repeating movements that month, and the balance it would start and end with.")
+                    }
                 }
             }
         case .weekdays:
@@ -511,7 +526,7 @@ private struct MonthsChart: View {
         .chartForegroundStyleScale(["income": Color.green, "expense": Color.red])
         .chartLegend(.hidden)
         .chartXAxis {
-            AxisMarks(values: .stride(by: .month, count: 2)) { _ in
+            AxisMarks(values: .stride(by: .month)) { _ in
                 AxisValueLabel(format: .dateTime.month(.narrow))
             }
         }
@@ -538,7 +553,8 @@ private func monthDate(_ m: MonthFlow) -> Date {
 
 extension View {
     /// Tapping a chart over `months` picks the month under the finger (its
-    /// first day); tapping it again, or outside the months, lets it go.
+    /// first day); tapping it again, outside the months, or moving to
+    /// another period, lets it go.
     fileprivate func monthTaps(_ months: [MonthFlow], _ selected: Binding<Date?>) -> some View {
         chartOverlay { proxy in
             GeometryReader { geo in
@@ -558,6 +574,7 @@ extension View {
                     }
             }
         }
+        .onChange(of: months.last.map(monthDate)) { selected.wrappedValue = nil }
     }
 }
 
@@ -609,7 +626,7 @@ private struct NetWorthChart: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: .stride(by: .month, count: 2)) { _ in
+                AxisMarks(values: .stride(by: .month)) { _ in
                     AxisValueLabel(format: .dateTime.month(.narrow))
                 }
             }
@@ -626,11 +643,6 @@ private struct SavingsRateChart: View {
     let months: [MonthFlow]
     @State private var selected: Date?
 
-    private struct RatePoint {
-        let month: Date
-        let rate: Int64
-    }
-
     /// Whole percent; none for a month without income.
     private func rate(_ m: MonthFlow) -> Int64? {
         guard m.incomeCents > 0 else { return nil }
@@ -638,30 +650,33 @@ private struct SavingsRateChart: View {
     }
 
     var body: some View {
-        let rated = months.compactMap { m in rate(m).map { RatePoint(month: monthDate(m), rate: $0) } }
-        if let shown = rated.first(where: { $0.month == selected }) ?? rated.last {
+        if months.contains(where: { $0.incomeCents > 0 }),
+           let shown = months.first(where: { monthDate($0) == selected }) ?? months.last {
+            let kept = rate(shown)
             HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: "\(shown.rate)%")
+                Text(verbatim: kept.map { "\($0)%" } ?? "—")
                     .font(.title2.bold())
                     .monospacedDigit()
-                    .foregroundStyle(shown.rate >= 0 ? Color.green : Color.red)
+                    .foregroundStyle(kept.map { $0 >= 0 ? Color.green : Color.red } ?? Color.secondary)
                 Spacer()
-                Text(shown.month.formatted(.dateTime.month(.wide).year()))
+                Text(monthDate(shown).formatted(.dateTime.month(.wide).year()))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            Chart(rated, id: \.month) { p in
-                BarMark(x: .value("Month", p.month, unit: .month), y: .value("Rate", Double(p.rate)))
-                    .foregroundStyle(p.rate >= 0 ? Color.green : Color.red)
+            // Every month keeps its place, without a bar if nothing came in.
+            Chart(months, id: \.month) { m in
+                let kept = rate(m) ?? 0
+                BarMark(x: .value("Month", monthDate(m), unit: .month), y: .value("Rate", Double(kept)))
+                    .foregroundStyle(kept >= 0 ? Color.green : Color.red)
                     .cornerRadius(3)
-                    .opacity(selected == nil || selected == p.month ? 1 : 0.35)
+                    .opacity(selected == nil || selected == monthDate(m) ? 1 : 0.35)
             }
             .chartXAxis {
-                AxisMarks(values: .stride(by: .month, count: 2)) { _ in
+                AxisMarks(values: .stride(by: .month)) { _ in
                     AxisValueLabel(format: .dateTime.month(.narrow))
                 }
             }
-            .monthTaps(months.filter { $0.incomeCents > 0 }, $selected)
+            .monthTaps(months, $selected)
             .frame(height: 160)
             .padding(.vertical, 8)
         } else {
@@ -728,11 +743,13 @@ private struct WeekdayChart: View {
     }
 }
 
-/// The repeating movements still to come this month, and the balance they
+/// The repeating movements still to come in a month, and the balance they
 /// leave at its end.
 private struct ComingList: View {
     @Environment(Store.self) private var store
     let coming: Coming
+    /// This month, and not one to come.
+    let underWay: Bool
 
     /// How many show before "and N more".
     private let shown = 8
@@ -741,7 +758,15 @@ private struct ComingList: View {
         let change = coming.expected.cents - coming.balance.cents
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Now").font(.subheadline).foregroundStyle(.secondary)
+                Group {
+                    if underWay {
+                        Text("Now")
+                    } else {
+                        Text(coming.first.date.formatted(.dateTime.day().month(.abbreviated)))
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
                 Text(coming.balance.text).font(.title3.bold()).monospacedDigit()
             }
             Spacer()

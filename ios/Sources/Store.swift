@@ -73,15 +73,15 @@ final class Store {
     private(set) var recurring: [RecurringInfo] = []
     let currencies: [CurrencyInfo]
 
-    /// The budget around a month, and whether its edit mode is on.
-    private(set) var budgetAnchor: Day
+    /// The budget of `anchor`'s month, and whether its edit mode is on.
     private(set) var budgetView: BudgetView?
     var budgetEditing = false
 
     /// Insights for the movements' period.
     private(set) var insights: Insights?
     private(set) var insightsCountOutOfBudget = true
-    /// The repeating movements still to come this month.
+    /// The repeating movements still to come in `anchor`'s month; none once
+    /// it is over.
     private(set) var coming: Coming?
     /// The planned expenses of the month shown, when the period is a month,
     /// for the spending pace.
@@ -97,9 +97,7 @@ final class Store {
         UserDefaults.standard.removeObject(forKey: "sampleData")
         let dir = base.appending(path: "Tally", directoryHint: .isDirectory)
         book = try Book.open(dir: dir.path(percentEncoded: false), defaults: Defaults.local())
-        let today = book.today()
-        anchor = today
-        budgetAnchor = today
+        anchor = book.today()
         currencies = book.currencies()
         _ = try? book.catchUp()
         reload()
@@ -144,20 +142,16 @@ final class Store {
 
     // MARK: Budget
 
-    /// A month before or after.
+    /// A month before or after, in Movements and Insights too.
     func shiftBudget(_ delta: Int32) {
-        budgetAnchor = book.shiftPeriod(period: .month, anchor: budgetAnchor, delta: delta)
-        refreshBudget()
+        move(to: book.shiftPeriod(period: .month, anchor: anchor, delta: delta))
     }
 
     /// Back to this month.
-    func budgetToday() {
-        budgetAnchor = book.today()
-        refreshBudget()
-    }
+    func budgetToday() { move(to: book.today()) }
 
     private func refreshBudget() {
-        budgetView = book.budget(anchor: budgetAnchor)
+        budgetView = book.budget(anchor: anchor)
     }
 
     // MARK: Insights
@@ -170,8 +164,8 @@ final class Store {
 
     private func refreshInsights() {
         insights = book.insights(period: period, anchor: anchor)
-        coming = book.coming()
-        plannedSpending = period == .month ? book.budget(anchor: anchor).expenses.planned.cents : nil
+        coming = book.coming(anchor: anchor)
+        plannedSpending = period == .month ? budgetView?.expenses.planned.cents : nil
     }
 
     // MARK: Search and filter
@@ -242,18 +236,22 @@ final class Store {
 
     func setPeriod(_ new: Period) {
         period = new
-        anchor = book.today()
+        move(to: book.today())
+    }
+
+    /// The one day every page with a period is around: Movements and
+    /// Insights show `period`, and Budget its month.
+    private func move(to day: Day) {
+        anchor = day
         days = book.days(period: period, anchor: anchor)
         refreshShown()
+        refreshBudget()
         refreshInsights()
     }
 
     func shift(_ delta: Int32) {
         guard canShift else { return }
-        anchor = book.shiftPeriod(period: period, anchor: anchor, delta: delta)
-        days = book.days(period: period, anchor: anchor)
-        refreshShown()
-        refreshInsights()
+        move(to: book.shiftPeriod(period: period, anchor: anchor, delta: delta))
     }
 
     var canShift: Bool { period != .all }

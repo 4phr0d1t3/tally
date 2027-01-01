@@ -14,6 +14,7 @@ enum FormField: Hashable {
 /// A new one can repeat: then it is saved as a repeating movement, which
 /// makes its movements by itself on their days.
 struct MovementForm: View {
+    @Environment(\.reachesColumn) private var reachesColumn
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(Nav.self) private var nav
@@ -136,12 +137,12 @@ struct MovementForm: View {
                     Text("Changing this one leaves the others as they are.")
                 }
             }
-            if editing != nil && !nav.rail {
+            if editing != nil && !(nav.rail && reachesColumn) {
                 Section {
                     Button("Delete movement", role: .destructive) { confirmDelete = true }
                 }
             }
-            if schedule != nil && !nav.rail {
+            if schedule != nil && !(nav.rail && reachesColumn) {
                 Section {
                     Button("Stop repeating", role: .destructive) { confirmStop = true }
                 } footer: {
@@ -526,6 +527,7 @@ struct WeekdayChoice: View {
 // MARK: Wallet
 
 struct WalletForm: View {
+    @Environment(\.reachesColumn) private var reachesColumn
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(Nav.self) private var nav
@@ -579,7 +581,7 @@ struct WalletForm: View {
             }
             Section("Icon") { IconGrid(selection: $icon, color: store.color(color)) }
             Section("Color") { ColorGrid(selection: $color) }
-            if editing != nil && !nav.rail {
+            if editing != nil && !(nav.rail && reachesColumn) {
                 Section {
                     Button("Archive wallet", role: .destructive) { confirmArchive = true }
                 } footer: {
@@ -651,6 +653,7 @@ struct WalletForm: View {
 // MARK: Category
 
 struct CategoryForm: View {
+    @Environment(\.reachesColumn) private var reachesColumn
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(Nav.self) private var nav
@@ -716,7 +719,7 @@ struct CategoryForm: View {
                 .id(group)
             }
             Section("Icon") { IconGrid(selection: $icon, color: store.groupColor(group)) }
-            if let c = editing, !c.locked, !nav.rail {
+            if let c = editing, !c.locked, !(nav.rail && reachesColumn) {
                 Section {
                     Button("Delete category", role: .destructive) { deleting = true }
                 } footer: {
@@ -733,7 +736,7 @@ struct CategoryForm: View {
             keyboard: focus != nil, hideKeyboard: { focus = nil })
         .sheet(isPresented: $deleting) {
             if let c = editing {
-                NavigationStack {
+                SheetStack {
                     DeleteCategory(category: c, done: { dismiss() })
                 }
                 .environment(store)
@@ -1062,9 +1065,11 @@ extension View {
 /// A form's buttons. On iPhone Duo they make a column like the main
 /// screen's: save (green) and cancel under the system's indicators; at the
 /// bottom, where the tabs are, the red button that removes; and while the
-/// keyboard is up, right above it, the one that puts it away. Elsewhere: the
+/// keyboard is up, right above it, the one that puts it away. Elsewhere, and
+/// in a sheet that does not reach the column (the Duo open): the
 /// navigation bar, and the form's own remove button.
 struct FormControls: ViewModifier {
+    @Environment(\.reachesColumn) private var reachesColumn
     @Environment(Nav.self) private var nav
     let cancel: () -> Void
     let save: () -> Void
@@ -1081,12 +1086,12 @@ struct FormControls: ViewModifier {
             .onAppear { onTop = true }
             .onDisappear { onTop = false }
             .toolbar {
-                if !nav.rail {
+                if !(nav.rail && reachesColumn) {
                     FormToolbar(cancel: cancel, save: save, hideKeyboard: focused ? hideKeyboard : nil)
                 }
             }
             .overlay {
-                if nav.rail && onTop { column }
+                if nav.rail && reachesColumn && onTop { column }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 withAnimation { keyboard = true }
@@ -1279,7 +1284,7 @@ struct CategoryChoice: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $creating) {
-            NavigationStack {
+            SheetStack {
                 CategoryForm(editing: nil) { index in
                     selection = index
                     dismiss()
@@ -1340,7 +1345,7 @@ struct WalletChoice: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $creating) {
-            NavigationStack {
+            SheetStack {
                 WalletForm(editing: nil) { index in
                     selection = index
                     dismiss()
@@ -1426,7 +1431,7 @@ struct ColorGrid: View {
             AddSwatch { adding = true }
         }
         .sheet(isPresented: $adding) {
-            NavigationStack {
+            SheetStack {
                 ColorSheet(index: nil) { selection = $0 }
             }
             .environment(store)
@@ -1538,6 +1543,7 @@ extension BookError {
 /// Which movements the list keeps: kinds, category types, categories and
 /// wallets. Nothing chosen in a group keeps them all.
 struct FiltersView: View {
+    @Environment(\.reachesColumn) private var reachesColumn
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
     @Environment(\.dismiss) private var dismiss
@@ -1622,7 +1628,7 @@ struct FiltersView: View {
                     }
                 }
             }
-            if !nav.rail && !filter.isEmpty {
+            if !(nav.rail && reachesColumn) && !filter.isEmpty {
                 Section {
                     Button("Clear filters", role: .destructive) { filter = MovementFilter() }
                 }

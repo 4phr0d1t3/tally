@@ -109,15 +109,21 @@ impl Book {
         // What came in or was spent this month where nothing is planned.
         let month = period::range(Period::Month, anchor, s.week_start());
         let mut unplanned_categories = Vec::new();
-        let mut unplanned_income = 0;
+        let mut unplanned_income = Vec::new();
         if let Some((first, last)) = month {
             let month_flows = s.budget_flows(first, last);
-            unplanned_income = (0..=u16::MAX)
-                .zip(&month_flows.income)
-                .filter(|(i, _)| !lines.iter().any(|l| l.income && l.category == *i))
-                .map(|(_, cents)| cents)
-                .sum();
             for (index, item) in s.categories.active() {
+                let received = month_flows
+                    .income
+                    .get(usize::from(index))
+                    .copied()
+                    .unwrap_or(0);
+                if received > 0 && !lines.iter().any(|l| l.income && l.category == index) {
+                    unplanned_income.push(CategorySpend {
+                        category: index,
+                        spent: money(received),
+                    });
+                }
                 let spent = month_flows
                     .expense
                     .get(usize::from(index))
@@ -136,16 +142,19 @@ impl Book {
             }
         }
         unplanned_categories.sort_by_key(|c| std::cmp::Reverse(c.spent.cents));
-        let unplanned: i64 = unplanned_categories.iter().map(|c| c.spent.cents).sum();
+        unplanned_income.sort_by_key(|c| std::cmp::Reverse(c.spent.cents));
+        let total = |list: &[CategorySpend]| list.iter().map(|c| c.spent.cents).sum::<i64>();
+        let unplanned = total(&unplanned_categories);
 
         BudgetView {
             // Everything spent and received, planned or not, against
             // what is planned.
             expenses: sum(spent_planned, spent_used + unplanned),
-            income: sum(income_planned, income_used + unplanned_income),
+            income: sum(income_planned, income_used + total(&unplanned_income)),
             unassigned: money(income_planned - spent_planned),
             unplanned: money(unplanned),
             unplanned_categories,
+            unplanned_income,
             sections,
             lines,
         }

@@ -15706,6 +15706,58 @@
         }
       }
     },
+    "Your repeating movements that month, and the balance it would start and end with.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine wiederkehrenden Buchungen in diesem Monat und der Saldo, mit dem er beginnen und enden würde."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus movimientos recurrentes de ese mes, y el saldo con el que empezaría y terminaría."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos opérations récurrentes de ce mois-là, et le solde avec lequel il commencerait et finirait."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I tuoi movimenti ricorrenti di quel mese e il saldo con cui inizierebbe e finirebbe."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その月の定期取引と、月初・月末の予想残高です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그 달의 반복 거래와 월초 및 월말 예상 잔액입니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suas movimentações recorrentes daquele mês e o saldo com que ele começaria e terminaria."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该月的周期记录，以及月初和月末的预计余额。"
+          }
+        }
+      }
+    },
     "Your support means a lot. ❤️": {
       "localizations": {
         "de": {

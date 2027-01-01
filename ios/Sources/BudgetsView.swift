@@ -43,22 +43,7 @@ struct BudgetsView: View {
                         }
                         if !view.unplannedCategories.isEmpty {
                             Section {
-                                ForEach(view.unplannedCategories, id: \.category) { spend in
-                                    if let c = store.category(spend.category) {
-                                        Button {
-                                            withAnimation { store.budgetEditing = true }
-                                            nav.sheet = .plan(.category(index: c.index))
-                                        } label: {
-                                            HStack(spacing: 12) {
-                                                Badge(icon: c.icon, color: store.groupColor(c.group))
-                                                Text(c.name)
-                                                Spacer()
-                                                Text(spend.spent.text).monospacedDigit()
-                                            }
-                                        }
-                                        .tint(.primary)
-                                    }
-                                }
+                                UnplannedRows(list: view.unplannedCategories)
                             } header: {
                                 HStack {
                                     Text("Unplanned")
@@ -70,21 +55,34 @@ struct BudgetsView: View {
                             }
                         }
                         let income = view.lines.filter(\.income)
-                        if !income.isEmpty {
+                        if !income.isEmpty || !view.unplannedIncome.isEmpty {
+                            // What came in where nothing was expected goes
+                            // under the rings: the total has it too.
                             Section {
-                                TileGrid(categories: income.map(\.category), view: view)
+                                if !income.isEmpty {
+                                    TileGrid(categories: income.map(\.category), view: view)
+                                }
+                                UnplannedRows(list: view.unplannedIncome, income: true)
                             } header: {
-                                SectionHeader(title: Look.groupName(10), sum: view.income, income: true)
+                                if income.isEmpty {
+                                    HStack {
+                                        Text(store.groupName(10))
+                                        Spacer()
+                                        Text(view.income.used.text).monospacedDigit()
+                                    }
+                                } else {
+                                    SectionHeader(title: store.groupName(10), sum: view.income, income: true)
+                                }
                             }
                         }
                     }
                 }
             }
             .simultaneousGesture(swipe)
-            .sensoryFeedback(.selection, trigger: store.budgetAnchor)
+            .sensoryFeedback(.selection, trigger: store.anchor) { _, _ in nav.shows(.budgets) }
             .overlay {
                 if !store.budgetEditing, let view = store.budgetView, view.lines.isEmpty,
-                   view.sections.isEmpty, view.unplannedCategories.isEmpty {
+                   view.sections.isEmpty, view.unplannedCategories.isEmpty, view.unplannedIncome.isEmpty {
                     ContentUnavailableView(
                         "No budget yet",
                         systemImage: "target",
@@ -156,12 +154,46 @@ struct BudgetMonth: View {
         Button {
             withAnimation(.snappy) { store.budgetToday() }
         } label: {
-            Text(store.title(of: .month, around: store.budgetAnchor))
+            Text(store.title(of: .month, around: store.anchor))
                 .font(.headline)
                 .lineLimit(1)
                 .foregroundStyle(.primary)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Categories with movements this month and nothing planned; a tap plans one.
+private struct UnplannedRows: View {
+    @Environment(Store.self) private var store
+    @Environment(Nav.self) private var nav
+    let list: [CategorySpend]
+    var income = false
+
+    var body: some View {
+        ForEach(list, id: \.category) { spend in
+            if let c = store.category(spend.category) {
+                let row = HStack(spacing: 12) {
+                    Badge(icon: c.icon, color: store.groupColor(c.group))
+                    Text(c.name)
+                    Spacer()
+                    Text(spend.spent.text).monospacedDigit()
+                }
+                // A plan for a category of expenses is to spend: income in
+                // one (a refund...) only shows.
+                if income && c.group != 10 {
+                    row
+                } else {
+                    Button {
+                        withAnimation { store.budgetEditing = true }
+                        nav.sheet = .plan(.category(index: c.index))
+                    } label: {
+                        row
+                    }
+                    .tint(.primary)
+                }
+            }
+        }
     }
 }
 
@@ -518,7 +550,7 @@ struct PlanForm: View {
         .onAppear {
             guard !loaded else { return }
             loaded = true
-            if let p = store.book.plan(target: target, anchor: store.budgetAnchor) {
+            if let p = store.book.plan(target: target, anchor: store.anchor) {
                 cents = p.amountCents
                 period = p.period
                 rollover = p.rollover
@@ -533,7 +565,7 @@ struct PlanForm: View {
         error = store.run {
             try $0.setPlan(
                 target: target, period: period, amountCents: cents, rollover: rollover,
-                anchor: store.budgetAnchor, onlyThisPeriod: onlyThisPeriod)
+                anchor: store.anchor, onlyThisPeriod: onlyThisPeriod)
         }
         if error == nil { dismiss() }
     }

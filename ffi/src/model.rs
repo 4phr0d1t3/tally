@@ -321,6 +321,8 @@ pub struct BudgetView {
     /// Spent in the day's month where nothing was planned, and where.
     pub unplanned: Money,
     pub unplanned_categories: Vec<CategorySpend>,
+    /// Received in that month where nothing was expected.
+    pub unplanned_income: Vec<CategorySpend>,
     /// Types with planned expenses, in order.
     pub sections: Vec<BudgetSection>,
     /// Categories with their own amount.
@@ -392,13 +394,17 @@ pub struct WeekdaySpend {
     pub average: Money,
 }
 
-/// What the repeating movements will do up to the month's end.
+/// What the repeating movements will do in a month, up to its end.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct Coming {
-    /// Each time one falls from tomorrow to `last`, soonest first; `date`
-    /// is that day and `recurring` its schedule.
+    /// Each time one falls from `first` (from tomorrow, if it is today) to
+    /// `last`, soonest first; `date` is that day and `recurring` its
+    /// schedule.
     pub movements: Vec<Movement>,
-    /// Every wallet added up, now.
+    /// Today, or the first day of a month to come.
+    pub first: Day,
+    /// Every wallet added up as `first` starts: now, and what repeats
+    /// before it.
     pub balance: Money,
     /// And on `last`, with those movements.
     pub expected: Money,

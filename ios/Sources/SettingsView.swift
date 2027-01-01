@@ -374,6 +374,7 @@ extension View {
 }
 
 private struct SearchThenAdd: ViewModifier {
+    @Environment(\.reachesColumn) private var reachesColumn
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(Nav.self) private var nav
@@ -387,7 +388,7 @@ private struct SearchThenAdd: ViewModifier {
     @State private var onTop = true
 
     func body(content: Content) -> some View {
-        if nav.rail && !overList {
+        if nav.rail && reachesColumn && !overList {
             content
                 // Ours, in the column under +: the system's would go first.
                 .navigationBarBackButtonHidden(true)
@@ -474,7 +475,7 @@ struct AccentGrid: View {
         }
         .padding(.vertical, 8)
         .sheet(isPresented: $adding) {
-            NavigationStack {
+            SheetStack {
                 ColorSheet(index: nil) { store.setAccent($0 + 1) }
             }
             .environment(store)

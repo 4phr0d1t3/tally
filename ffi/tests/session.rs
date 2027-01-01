@@ -448,6 +448,10 @@ fn savings_in_the_budget() {
     assert_eq!(b.expenses.planned.cents, 300_000);
     assert_eq!(b.income.used.cents, 1_000);
     assert_eq!(b.income.planned.cents, 600_000);
+    // The interest is listed too, as income nobody expected.
+    assert_eq!(b.unplanned_income.len(), 1);
+    assert_eq!(b.unplanned_income[0].category, interest);
+    assert_eq!(b.unplanned_income[0].spent.cents, 1_000);
 
     let i = t.insights(Period::Month, today);
     assert_eq!(i.saved.cents, 201_000);
@@ -743,7 +747,8 @@ fn repeating_movements() {
 }
 
 /// 100 a day from tomorrow, and a stopped one that never counts: the rest of
-/// the month adds 100 for each day left.
+/// the month adds 100 for each day left, the next one 100 for each of its
+/// days, and a month that is over has none to come.
 #[test]
 fn coming_this_month() {
     let dir = std::env::temp_dir().join(format!("tally-coming-{}", std::process::id()));
@@ -766,7 +771,8 @@ fn coming_this_month() {
     let stopped = t.add_recurring(daily(MoveKind::Expense, tomorrow)).unwrap();
     t.stop_recurring(stopped).unwrap();
 
-    let c = t.coming();
+    let c = t.coming(today).unwrap();
+    assert_eq!(c.first, today);
     let last = t.period_range(Period::Month, today).unwrap()[1];
     assert_eq!(c.last, last);
     let left = i64::from(last.day - today.day);
@@ -777,6 +783,19 @@ fn coming_this_month() {
     }
     assert_eq!(c.balance.cents, 50_000);
     assert_eq!(c.expected.cents, 50_000 + 10_000 * left);
+
+    let next = t.shift_period(Period::Month, today, 1);
+    let days = t.period_range(Period::Month, next).unwrap();
+    let n = t.coming(next).unwrap();
+    assert_eq!((n.first, n.last), (days[0], days[1]));
+    assert_eq!(n.balance, c.expected);
+    assert_eq!(n.movements.len(), usize::try_from(days[1].day).unwrap());
+    assert_eq!(n.movements[0].date, days[0]);
+    assert_eq!(
+        n.expected.cents,
+        n.balance.cents + 10_000 * i64::from(days[1].day)
+    );
+    assert!(t.coming(t.shift_period(Period::Month, today, -1)).is_none());
     drop(t);
     std::fs::remove_dir_all(&dir).unwrap();
 }

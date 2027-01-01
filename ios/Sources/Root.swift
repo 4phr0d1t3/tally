@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 enum Tab: Hashable, CaseIterable {
-    case movements, wallets, budgets, insights, settings
+    case movements, insights, budgets, wallets, settings
 
     var title: LocalizedStringKey {
         switch self {
@@ -30,7 +30,7 @@ enum Tab: Hashable, CaseIterable {
     var front: Tab {
         switch self {
         case .insights: .movements
-        case .budgets: .wallets
+        case .wallets: .budgets
         default: self
         }
     }
@@ -39,7 +39,7 @@ enum Tab: Hashable, CaseIterable {
     var partner: Tab? {
         switch self {
         case .movements: .insights
-        case .wallets: .budgets
+        case .budgets: .wallets
         default: nil
         }
     }
@@ -104,7 +104,7 @@ final class Nav {
 
     /// The rail's tabs, and the one chosen: a pair counts as its left page.
     /// `tab` is still the page last used, the one left when the Duo closes.
-    var railTabs: [Tab] { wide ? [.movements, .wallets, .settings] : Tab.allCases }
+    var railTabs: [Tab] { wide ? Tab.allCases.filter { $0.front == $0 } : Tab.allCases }
     var front: Tab { wide ? tab.front : tab }
 
     /// Whether the page is on screen.
@@ -126,7 +126,8 @@ final class Nav {
         switch front {
         case .movements: .newMovement
         case .wallets: .newWallet
-        case .budgets: nil
+        // Side by side, the wallets' next to it.
+        case .budgets: wide ? .newWallet : nil
         case .insights: nil
         case .settings:
             switch page {
@@ -439,7 +440,7 @@ struct Rail: View {
     @ViewBuilder private var buttons: some View {
         if let sheet = nav.plus {
             RoundButton(systemImage: "plus", label: "Add") {
-                nav.used(nav.front)
+                nav.used(sheet == .newWallet ? .wallets : nav.front)
                 nav.sheet = sheet
             }
         }
@@ -764,12 +765,48 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether the buttons can go in the Duo's column from here: not in a
+    /// sheet that stops short of it.
+    var reachesColumn: Bool {
+        get { self[ReachesColumnKey.self] }
+        set { self[ReachesColumnKey.self] = newValue }
+    }
+}
+
+private struct ReachesColumnKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+/// What a sheet shows, with its own navigation. Folded, a sheet is as wide
+/// as the Duo's screen, and its buttons go in the column; open, iOS centers
+/// it, away from the column, and they go in its navigation bar.
+struct SheetStack<Content: View>: View {
+    @Environment(Nav.self) private var nav
+    @ViewBuilder let content: Content
+    /// The sheet's right edge, once known.
+    @State private var edge: CGFloat?
+
+    private var reaches: Bool {
+        guard let edge, !nav.railOnLeft else { return true }
+        return edge >= nav.railCenterX + RoundButton.size / 2
+    }
+
+    var body: some View {
+        NavigationStack { content }
+            .environment(\.reachesColumn, reaches)
+            .onGeometryChange(for: CGFloat.self) { g in
+                g.frame(in: .global).maxX + g.safeAreaInsets.trailing
+            } action: { edge = $0 }
+    }
+}
+
 /// A form in a sheet.
 struct SheetView: View {
     let sheet: Sheet
 
     var body: some View {
-        NavigationStack {
+        SheetStack {
             switch sheet {
             case .newMovement: MovementForm(editing: nil)
             case .editMovement(let index): MovementForm(editing: index)

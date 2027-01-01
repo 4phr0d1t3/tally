@@ -39,6 +39,7 @@ struct ColorsPage: View {
 /// (grid, spectrum, sliders) the way iOS presents it. Saved only with Save;
 /// an existing one can be deleted, unless something uses it.
 struct ColorSheet: View {
+    @Environment(\.reachesColumn) private var reachesColumn
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
     @Environment(\.dismiss) private var dismiss
@@ -65,7 +66,7 @@ struct ColorSheet: View {
                     selection: Binding(get: { Color(hex: rgb) }, set: { rgb = Self.rgb($0) }),
                     supportsOpacity: false)
             }
-            if index != nil && !nav.rail {
+            if index != nil && !(nav.rail && reachesColumn) {
                 Section {
                     Button("Delete color", role: .destructive, action: askDelete)
                 }
