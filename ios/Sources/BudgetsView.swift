@@ -106,6 +106,7 @@ struct BudgetsView: View {
                 }
             }
             .topBar { MonthCapsule().overListPadding() }
+            .marksUse(of: .budgets)
         }
     }
 

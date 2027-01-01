@@ -69,6 +69,7 @@ struct MovementsView: View {
                 }
             }
             .topBar { PeriodBar(searchFocus: $searchFocused) }
+            .marksUse(of: .movements)
             .onChange(of: store.searching) { _, on in searchFocused = on }
         }
     }
@@ -378,11 +379,12 @@ struct MovementRow: View {
 
 private struct ListEdges: ViewModifier {
     @Environment(Nav.self) private var nav
+    @Environment(\.besideAnother) private var besideAnother
 
     func body(content: Content) -> some View {
         content
             .padding(.leading, nav.railOnLeft ? 0 : 20)
-            .padding(.trailing, nav.rail && !nav.railOnLeft ? 0 : 20)
+            .padding(.trailing, nav.rail && !nav.railOnLeft && !besideAnother ? 0 : 20)
     }
 }
 

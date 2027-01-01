@@ -36,6 +36,7 @@ struct WalletsView: View {
                 }
                 PlusItem(nav: nav, sheet: .newWallet)
             }
+            .marksUse(of: .wallets)
         }
     }
 }

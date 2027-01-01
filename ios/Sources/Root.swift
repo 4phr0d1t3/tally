@@ -24,6 +24,25 @@ enum Tab: Hashable, CaseIterable {
         case .settings: "gearshape"
         }
     }
+
+    /// The Duo open and sideways shows two pages at once (`Nav.wide`): the
+    /// one on the left names the pair, and the other goes with it.
+    var front: Tab {
+        switch self {
+        case .insights: .movements
+        case .budgets: .wallets
+        default: self
+        }
+    }
+
+    /// The page to its right there; Settings splits by itself.
+    var partner: Tab? {
+        switch self {
+        case .movements: .insights
+        case .wallets: .budgets
+        default: nil
+        }
+    }
 }
 
 /// Pages pushed inside Settings.
@@ -78,15 +97,39 @@ final class Nav {
     var reserved: CGFloat = 0
     var railOnLeft: Bool { reserved > 0 }
 
+    /// The Duo open, sideways and with the whole screen: two pages side by
+    /// side, the left one this wide, so they part at the fold (0 otherwise).
+    var leftWidth: CGFloat = 0
+    var wide: Bool { leftWidth > 0 }
+
+    /// The rail's tabs, and the one chosen: a pair counts as its left page.
+    /// `tab` is still the page last used, the one left when the Duo closes.
+    var railTabs: [Tab] { wide ? [.movements, .wallets, .settings] : Tab.allCases }
+    var front: Tab { wide ? tab.front : tab }
+
+    /// Whether the page is on screen.
+    func shows(_ page: Tab) -> Bool { page == tab || (wide && page.front == tab.front) }
+
+    /// The user touched this page of the two.
+    func used(_ page: Tab) {
+        if wide && tab != page && tab.front == page.front { tab = page }
+    }
+
+    /// The page of Settings on screen; side by side there is always one.
+    var page: Page? { settingsPath.last ?? (wide ? .defaults : nil) }
+
+    /// A choice pushed in Settings put its own buttons in the column.
+    var columnTaken = false
+
     /// What **+** opens here, if anything.
     var plus: Sheet? {
-        switch tab {
+        switch front {
         case .movements: .newMovement
         case .wallets: .newWallet
         case .budgets: nil
         case .insights: nil
         case .settings:
-            switch settingsPath.last {
+            switch page {
             case .categories: .newCategory
             case .reminders: .reminder(nil)
             case .recurring: .newRecurring
@@ -96,7 +139,7 @@ final class Nav {
         }
     }
 
-    var canGoBack: Bool { tab == .settings && !settingsPath.isEmpty }
+    var canGoBack: Bool { tab == .settings && !settingsPath.isEmpty && !wide }
 
     /// Wallets: dragging rows into another order.
     var reordering = false
@@ -106,7 +149,7 @@ final class Nav {
     /// Insights: arranging the cards.
     var insightsEditing = false
     var categoryQuery = ""
-    var onCategories: Bool { tab == .settings && settingsPath.last == .categories }
+    var onCategories: Bool { tab == .settings && page == .categories }
 
     func back() {
         if !settingsPath.isEmpty { settingsPath.removeLast() }
@@ -115,6 +158,8 @@ final class Nav {
 
 struct RootView: View {
     @Environment(Store.self) private var store
+    @Environment(\.horizontalSizeClass) private var across
+    @Environment(\.verticalSizeClass) private var down
     @State private var nav = Nav()
     @State private var railWidth: CGFloat = 0
     /// The column's width the last time the system gave one: what Split
@@ -133,14 +178,13 @@ struct RootView: View {
                 // on release made the rail's animation stutter). A tab left
                 // behind is built again, hidden, to open at the top.
                 ZStack {
-                    ForEach(Tab.allCases, id: \.self) { tab in
-                        let shown = tab == nav.tab
-                        TabPage(tab: tab)
-                            .id(nav.builds[tab, default: 0])
+                    ForEach(nav.railTabs, id: \.self) { tab in
+                        let shown = tab == nav.front
+                        RailPage(tab: tab)
                             .opacity(shown ? 1 : 0)
                             // At once: a fade showed both pages half
                             // transparent, which looked like the app dimming.
-                            .animation(nil, value: nav.tab)
+                            .animation(nil, value: nav.front)
                             .allowsHitTesting(shown)
                             .accessibilityHidden(!shown)
                     }
@@ -168,10 +212,12 @@ struct RootView: View {
         .onChange(of: nav.tab) { left, _ in
             // Once the switch has drawn, so building it again, hidden,
             // does not stutter the rail; not if the user came back already.
+            // Side by side, a pair is left whole.
+            let leaving: [Tab] = nav.wide ? [left.front, left.front.partner].compactMap { $0 } : [left]
             Task {
                 try? await Task.sleep(for: .milliseconds(500))
-                if nav.tab != left {
-                    nav.builds[left, default: 0] += 1
+                if !leaving.contains(nav.tab) {
+                    for page in leaving { nav.builds[page, default: 0] += 1 }
                     if left == .settings { nav.settingsPath = [] }
                 }
             }
@@ -184,6 +230,8 @@ struct RootView: View {
                     .onAppear { measure(g.safeAreaInsets, size: g.size) }
                     .onChange(of: g.safeAreaInsets) { _, new in measure(new, size: g.size) }
                     .onChange(of: g.size) { _, new in measure(g.safeAreaInsets, size: new) }
+                    .onChange(of: across) { measure(g.safeAreaInsets, size: g.size) }
+                    .onChange(of: down) { measure(g.safeAreaInsets, size: g.size) }
             }
         }
         .sheet(item: $nav.sheet) { sheet in
@@ -228,6 +276,13 @@ struct RootView: View {
         // As on the right: the whole screen's width tells folded from not.
         nav.railTop = Self.statusBottom(screenWidth: Self.screenWidth ?? window) + 14
         nav.screenHeight = size.height + insets.top + insets.bottom
+        // Two pages side by side: only the Duo open (its inner display is
+        // regular both ways; no other iPhone is), sideways, and not in
+        // Split View. They part at the middle of the screen, the fold.
+        let open = across == .regular && down == .regular
+        let whole = window >= (Self.screenWidth ?? window) - 1
+        let sideways = window > nav.screenHeight
+        nav.leftWidth = systemColumn && open && whole && sideways ? window / 2 - insets.leading : 0
     }
 
     private static var scene: UIWindowScene? {
@@ -262,6 +317,85 @@ struct TabLayout: View {
     }
 }
 
+/// A page of the rail; on the Duo open and sideways, with its pair.
+struct RailPage: View {
+    @Environment(Nav.self) private var nav
+    let tab: Tab
+
+    var body: some View {
+        if nav.wide, let partner = tab.partner {
+            SideBySide {
+                page(tab)
+            } right: {
+                page(partner)
+            }
+        } else {
+            page(tab)
+        }
+    }
+
+    private func page(_ tab: Tab) -> some View {
+        TabPage(tab: tab).id(nav.builds[tab, default: 0])
+    }
+}
+
+/// Two pages that part at the fold, each scrolling on its own.
+struct SideBySide<Left: View, Right: View>: View {
+    @Environment(Nav.self) private var nav
+    @ViewBuilder let left: Left
+    @ViewBuilder let right: Right
+
+    var body: some View {
+        HStack(spacing: 0) {
+            left
+                .frame(width: nav.leftWidth)
+                .environment(\.besideAnother, true)
+            right
+        }
+        .background(Color(.systemGroupedBackground), ignoresSafeAreaEdges: .all)
+    }
+}
+
+private struct BesideAnotherKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// The left one of two pages: its right edge is the fold, not the
+    /// Duo's column.
+    var besideAnother: Bool {
+        get { self[BesideAnotherKey.self] }
+        set { self[BesideAnotherKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Side by side, a tap or a scroll here makes this page the one in use:
+    /// the one that stays when the Duo closes or turns.
+    func marksUse(of tab: Tab) -> some View {
+        modifier(MarksUse(tab: tab))
+    }
+}
+
+private struct MarksUse: ViewModifier {
+    @Environment(Nav.self) private var nav
+    let tab: Tab
+
+    func body(content: Content) -> some View {
+        let tapped = content
+            .simultaneousGesture(
+                TapGesture().onEnded { nav.used(tab) },
+                including: nav.wide ? .all : .subviews)
+        if #available(iOS 18, *) {
+            tapped.onScrollPhaseChange { _, phase in
+                if phase == .interacting { nav.used(tab) }
+            }
+        } else {
+            tapped
+        }
+    }
+}
+
 struct TabPage: View {
     let tab: Tab
 
@@ -278,7 +412,8 @@ struct TabPage: View {
 
 /// The right column on iPhone Duo: **+** and back when they apply, right
 /// under the system's indicators, and the tabs at the bottom. Sizes match
-/// the system's own buttons in that column.
+/// the system's own buttons in that column. With two pages side by side, it
+/// has the buttons of both.
 struct Rail: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
@@ -287,33 +422,9 @@ struct Rail: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            if let sheet = nav.plus {
-                RoundButton(systemImage: "plus", label: "Add") { nav.sheet = sheet }
-            }
-            if nav.tab == .settings && nav.settingsPath.isEmpty {
-                RoundButton(systemImage: "heart.fill", label: "Support Tally", tint: Look.pink) { nav.sheet = .tips }
-            }
-            if nav.tab == .movements {
-                MovementSearchButton()
-                MovementFilterButton()
-            }
-            if nav.onCategories {
-                CategorySearchButton()
-            }
-            if nav.canGoBack {
-                RoundButton(systemImage: "chevron.left", label: "Back") { nav.back() }
-            }
-            if nav.tab == .wallets {
-                ReorderButton()
-                if !store.archivedWallets.isEmpty {
-                    ArchivedButton(sheet: .archivedWallets)
-                }
-            }
-            if nav.tab == .budgets {
-                EditBudgetButton()
-            }
-            if nav.tab == .insights {
-                InsightsLayoutButton(round: true)
+            // Side by side, a choice pushed in Settings has its own here.
+            if !(nav.wide && nav.tab == .settings && nav.columnTaken && nav.sheet == nil) {
+                buttons
             }
             Spacer(minLength: 0)
             RailTabs()
@@ -323,6 +434,40 @@ struct Rail: View {
         .padding(.bottom, 38)
         .animation(.default, value: nav.plus)
         .animation(.default, value: nav.canGoBack)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if let sheet = nav.plus {
+            RoundButton(systemImage: "plus", label: "Add") {
+                nav.used(nav.front)
+                nav.sheet = sheet
+            }
+        }
+        if nav.tab == .settings && (nav.wide || nav.settingsPath.isEmpty) {
+            RoundButton(systemImage: "heart.fill", label: "Support Tally", tint: Look.pink) { nav.sheet = .tips }
+        }
+        if nav.shows(.movements) {
+            MovementSearchButton().marksUse(of: .movements)
+            MovementFilterButton().marksUse(of: .movements)
+        }
+        if nav.onCategories {
+            CategorySearchButton()
+        }
+        if nav.canGoBack {
+            RoundButton(systemImage: "chevron.left", label: "Back") { nav.back() }
+        }
+        if nav.shows(.wallets) {
+            ReorderButton().marksUse(of: .wallets)
+            if !store.archivedWallets.isEmpty {
+                ArchivedButton(sheet: .archivedWallets).marksUse(of: .wallets)
+            }
+        }
+        if nav.shows(.budgets) {
+            EditBudgetButton().marksUse(of: .budgets)
+        }
+        if nav.shows(.insights) {
+            InsightsLayoutButton(round: true).marksUse(of: .insights)
+        }
     }
 }
 
@@ -347,14 +492,14 @@ struct RailTabs: View {
     private let item: CGFloat = 42
     private let margin: CGFloat = 3
     private let gap: CGFloat = 8
-    private let tabs = Tab.allCases
+    private var tabs: [Tab] { nav.railTabs }
     private let spring = Animation.spring(response: 0.35, dampingFraction: 0.75)
 
     private var itemHeight: CGFloat { showLabels ? 58 : item }
     private var pitch: CGFloat { itemHeight + gap }
 
     var body: some View {
-        let current = hovered ?? nav.tab
+        let current = hovered ?? nav.front
         let y = CGFloat(tabs.firstIndex(of: current) ?? 0) * pitch
         ZStack(alignment: .top) {
             if !pressing {
@@ -368,7 +513,7 @@ struct RailTabs: View {
                 ForEach(tabs, id: \.self) { tab in
                     VStack(spacing: 3) {
                         Image(systemName: tab.icon)
-                            .symbolVariant(tab == nav.tab ? .fill : .none)
+                            .symbolVariant(tab == nav.front ? .fill : .none)
                             .font(.title3)
                         if showLabels {
                             Text(tab.title)
@@ -415,11 +560,11 @@ struct RailTabs: View {
                 .onEnded { drag in
                     hold?.cancel()
                     // Let go far to the left: changed their mind.
-                    let picked = drag.location.x > -item ? tab(at: drag.location.y) : nav.tab
+                    let picked = drag.location.x > -item ? tab(at: drag.location.y) : nav.front
                     // The page switches at once; the rail springs back.
                     var now = Transaction()
                     now.disablesAnimations = true
-                    withTransaction(now) { nav.tab = picked }
+                    withTransaction(now) { pick(picked) }
                     withAnimation(spring) {
                         pressing = false
                         hovered = nil
@@ -435,11 +580,21 @@ struct RailTabs: View {
         .accessibilityRepresentation {
             VStack {
                 ForEach(tabs, id: \.self) { tab in
-                    Button(tab.title) { nav.tab = tab }
-                        .accessibilityAddTraits(tab == nav.tab ? .isSelected : [])
+                    Button {
+                        pick(tab)
+                    } label: {
+                        Text(tab.title)
+                        if nav.wide, let partner = tab.partner { Text(partner.title) }
+                    }
+                    .accessibilityAddTraits(tab == nav.front ? .isSelected : [])
                 }
             }
         }
+    }
+
+    /// Not the one already chosen: of its two pages, the one in use stays.
+    private func pick(_ tab: Tab) {
+        if tab != nav.front { nav.tab = tab }
     }
 
     private func tab(at y: CGFloat) -> Tab {

@@ -28,6 +28,7 @@ enum InsightCard: String, CaseIterable, Identifiable {
 
 /// Where the money goes, for the same period as Movements. The layout
 /// button turns on a mode to reorder the cards and to hide or show them.
+/// Next to Movements (the Duo open and sideways), their capsule moves both.
 struct InsightsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
@@ -98,7 +99,12 @@ struct InsightsView: View {
                     ToolbarItem(placement: .topBarTrailing) { InsightsLayoutButton() }
                 }
             }
-            .topBar { PeriodCapsule().overListPadding() }
+            // As far from the top as the capsule next to it.
+            .contentMargins(.top, nav.wide ? 16 : nil, for: .scrollContent)
+            .topBar {
+                if !nav.wide { PeriodCapsule().overListPadding() }
+            }
+            .marksUse(of: .insights)
         }
     }
 

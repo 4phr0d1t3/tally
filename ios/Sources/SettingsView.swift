@@ -2,7 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Settings, in groups as the iPhone's: general, movements, organization,
-/// appearance, and privacy and data.
+/// appearance, and privacy and data. On the Duo open and sideways, the page
+/// chosen shows to its right.
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
@@ -19,119 +20,166 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var nav = nav
-        NavigationStack(path: $nav.settingsPath) {
-            Form {
-                Section("General") {
-                    Picker(selection: Binding(get: { store.currencyIndex }, set: { store.setCurrency($0) })) {
-                        ForEach(store.currencies.indices, id: \.self) { i in
-                            let c = store.currencies[i]
-                            Text(verbatim: "\(c.code)  \((c.prefix + c.suffix).trimmingCharacters(in: .whitespaces))")
-                                .tag(UInt8(i))
+        if nav.wide {
+            SideBySide {
+                NavigationStack { list }
+            } right: {
+                // Another page starts over, with nothing pushed in it.
+                let page = nav.page ?? .defaults
+                NavigationStack { view(of: page) }.id(page)
+            }
+        } else {
+            NavigationStack(path: $nav.settingsPath) {
+                list.navigationDestination(for: Page.self) { view(of: $0) }
+            }
+        }
+    }
+
+    @ViewBuilder private func view(of page: Page) -> some View {
+        switch page {
+        case .defaults: DefaultsPage()
+        case .categories: CategoriesView()
+        case .appColor: AccentPage()
+        case .colors: ColorsPage()
+        case .reminders: RemindersView()
+        case .recurring: RecurringView()
+        case .data: DataPage()
+        }
+    }
+
+    private var list: some View {
+        Form {
+            Section("General") {
+                Picker(selection: Binding(get: { store.currencyIndex }, set: { store.setCurrency($0) })) {
+                    ForEach(store.currencies.indices, id: \.self) { i in
+                        let c = store.currencies[i]
+                        Text(verbatim: "\(c.code)  \((c.prefix + c.suffix).trimmingCharacters(in: .whitespaces))")
+                            .tag(UInt8(i))
+                    }
+                } label: {
+                    SettingsLabel("Currency", symbol: "banknote")
+                }
+                .tint(.primary)
+            }
+            Section("Movements") {
+                PageLink(page: .defaults) {
+                    SettingsLabel("Defaults", symbol: "slider.horizontal.3")
+                }
+                PageLink(page: .recurring) {
+                    LabeledContent {
+                        if !store.recurring.isEmpty {
+                            Text(verbatim: "\(store.recurring.count)")
                         }
                     } label: {
-                        SettingsLabel("Currency", symbol: "banknote")
+                        SettingsLabel("Recurring", symbol: "repeat")
                     }
-                    .tint(.primary)
                 }
-                Section("Movements") {
-                    NavigationLink(value: Page.defaults) {
-                        SettingsLabel("Defaults", symbol: "slider.horizontal.3")
+                PageLink(page: .reminders) {
+                    SettingsLabel("Reminders", symbol: "bell")
+                }
+            }
+            Section("Organization") {
+                // Types are edited from their header in Categories.
+                PageLink(page: .categories) {
+                    SettingsLabel("Categories and types", symbol: "tag")
+                }
+            }
+            Section("Appearance") {
+                PageLink(page: .appColor) {
+                    LabeledContent {
+                        Circle()
+                            .fill(store.accent)
+                            .frame(width: 22, height: 22)
+                    } label: {
+                        SettingsLabel("App color", symbol: "paintbrush")
                     }
-                    NavigationLink(value: Page.recurring) {
-                        LabeledContent {
-                            if !store.recurring.isEmpty {
-                                Text(verbatim: "\(store.recurring.count)")
+                }
+                PageLink(page: .colors) {
+                    LabeledContent {
+                        HStack(spacing: -6) {
+                            ForEach(store.colors.prefix(5), id: \.index) { c in
+                                Circle()
+                                    .fill(Color(hex: c.rgb))
+                                    .frame(width: 22, height: 22)
+                                    .overlay(Circle().stroke(Color(.secondarySystemGroupedBackground), lineWidth: 2))
                             }
-                        } label: {
-                            SettingsLabel("Recurring", symbol: "repeat")
                         }
-                    }
-                    NavigationLink(value: Page.reminders) {
-                        SettingsLabel("Reminders", symbol: "bell")
+                    } label: {
+                        SettingsLabel("Colors", symbol: "paintpalette")
                     }
                 }
-                Section("Organization") {
-                    // Types are edited from their header in Categories.
-                    NavigationLink(value: Page.categories) {
-                        SettingsLabel("Categories and types", symbol: "tag")
-                    }
-                }
-                Section("Appearance") {
-                    NavigationLink(value: Page.appColor) {
-                        LabeledContent {
-                            Circle()
-                                .fill(store.accent)
-                                .frame(width: 22, height: 22)
-                        } label: {
-                            SettingsLabel("App color", symbol: "paintbrush")
-                        }
-                    }
-                    NavigationLink(value: Page.colors) {
-                        LabeledContent {
-                            HStack(spacing: -6) {
-                                ForEach(store.colors.prefix(5), id: \.index) { c in
-                                    Circle()
-                                        .fill(Color(hex: c.rgb))
-                                        .frame(width: 22, height: 22)
-                                        .overlay(Circle().stroke(Color(.secondarySystemGroupedBackground), lineWidth: 2))
-                                }
+            }
+            Section {
+                Toggle(
+                    isOn: Binding(
+                        get: { store.locked },
+                        set: { on in
+                            if on && !LockCover.available {
+                                noPasscode = true
+                            } else {
+                                store.setLocked(on)
                             }
-                        } label: {
-                            SettingsLabel("Colors", symbol: "paintpalette")
-                        }
-                    }
+                        })
+                ) {
+                    SettingsLabel(LockCover.title, symbol: "lock")
                 }
-                Section {
-                    Toggle(
-                        isOn: Binding(
-                            get: { store.locked },
-                            set: { on in
-                                if on && !LockCover.available {
-                                    noPasscode = true
-                                } else {
-                                    store.setLocked(on)
-                                }
-                            })
-                    ) {
-                        SettingsLabel(LockCover.title, symbol: "lock")
-                    }
-                    .tint(store.accent)
-                    NavigationLink(value: Page.data) {
-                        SettingsLabel("Backup and export", symbol: "externaldrive")
-                    }
-                } header: {
-                    Text("Privacy and data")
-                } footer: {
-                    Text(verbatim: Self.version)
+                .tint(store.accent)
+                PageLink(page: .data) {
+                    SettingsLabel("Backup and export", symbol: "externaldrive")
                 }
+            } header: {
+                Text("Privacy and data")
+            } footer: {
+                Text(verbatim: Self.version)
             }
-            .alert("Set a passcode first", isPresented: $noPasscode) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Tally uses your iPhone's Face ID, Touch ID or passcode. Turn on a passcode in the iPhone's Settings.")
-            }
-            .navigationTitle("Settings")
-            .toolbar {
-                if !nav.rail {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button("Support Tally", systemImage: "heart.fill") { nav.sheet = .tips }
-                            .buttonStyle(.borderedProminent)
-                            .buttonBorderShape(.circle)
-                            .tint(Look.pink)
-                    }
+        }
+        .alert("Set a passcode first", isPresented: $noPasscode) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Tally uses your iPhone's Face ID, Touch ID or passcode. Turn on a passcode in the iPhone's Settings.")
+        }
+        .navigationTitle("Settings")
+        .toolbar {
+            if !nav.rail {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Support Tally", systemImage: "heart.fill") { nav.sheet = .tips }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.circle)
+                        .tint(Look.pink)
                 }
             }
-            .navigationDestination(for: Page.self) { page in
-                switch page {
-                case .defaults: DefaultsPage()
-                case .categories: CategoriesView()
-                case .appColor: AccentPage()
-                case .colors: ColorsPage()
-                case .reminders: RemindersView()
-                case .recurring: RecurringView()
-                case .data: DataPage()
+        }
+    }
+}
+
+/// A row of Settings that opens a page: pushed, or, with two pages side by
+/// side, shown on the right with its row marked.
+private struct PageLink<Name: View>: View {
+    @Environment(Nav.self) private var nav
+    let page: Page
+    @ViewBuilder let label: Name
+
+    var body: some View {
+        if nav.wide {
+            let shown = nav.page == page
+            Button {
+                nav.settingsPath = [page]
+            } label: {
+                HStack {
+                    label.frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
+                .contentShape(Rectangle())
             }
+            .tint(.primary)
+            // The gray of a selected row in Apple's lists.
+            .listRowBackground(shown ? Color(.systemGray4) : nil)
+            .accessibilityAddTraits(shown ? .isSelected : [])
+        } else {
+            NavigationLink(value: page) { label }
         }
     }
 }
@@ -353,8 +401,14 @@ private struct SearchThenAdd: ViewModifier {
                 .overlay {
                     if onTop { column }
                 }
-                .onAppear { onTop = true }
-                .onDisappear { onTop = false }
+                .onAppear {
+                    onTop = true
+                    nav.columnTaken = true
+                }
+                .onDisappear {
+                    onTop = false
+                    nav.columnTaken = false
+                }
                 .onChange(of: searching) { _, on in
                     focused = on
                     if !on { text = "" }
