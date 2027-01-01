@@ -265,24 +265,34 @@ struct RootView: View {
     /// In Split View on the left of the Duo the system gives no column (its
     /// status is on the other app's side): the app keeps one as wide as the
     /// last it had, and the same layout as on the right.
+    ///
+    /// Folded and sideways the screen is too short for the rail (its buttons
+    /// went over the system's indicators and its tabs past the edge): there,
+    /// Apple's own bars, which iOS also stands in the column.
     private func measure(_ insets: EdgeInsets, size: CGSize) {
         let window = size.width + insets.leading + insets.trailing
-        let systemColumn = insets.trailing > insets.leading + 8
-        let leftSplit = !systemColumn && learnedRailWidth > 0 && Self.windowEndsBeforeScreen()
+        let height = size.height + insets.top + insets.bottom
+        // Turning or folding, iOS can still report the screen before: one of
+        // another height is not this window's, even in Split View.
+        let reported = Self.scene?.screen.bounds.size
+        let screenWidth = reported.map { abs($0.height - height) < 2 ? $0.width : window } ?? window
+        let systemColumn = insets.trailing > insets.leading + 8 && height >= Self.railHeight
+        let leftSplit = !systemColumn && learnedRailWidth > 0 && height >= Self.railHeight
+            && window < screenWidth - 1 && Self.windowEndsBeforeScreen()
         if systemColumn { learnedRailWidth = Double(insets.trailing) }
         railWidth = systemColumn ? insets.trailing : leftSplit ? CGFloat(learnedRailWidth) : 0
         nav.reserved = leftSplit ? railWidth : 0
         nav.rail = systemColumn || leftSplit
         nav.railCenterX = leftSplit ? railWidth / 2 : window - railWidth / 2 - shift
         // As on the right: the whole screen's width tells folded from not.
-        nav.railTop = Self.statusBottom(screenWidth: Self.screenWidth ?? window) + 14
-        nav.screenHeight = size.height + insets.top + insets.bottom
+        nav.railTop = Self.statusBottom(screenWidth: screenWidth) + 14
+        nav.screenHeight = height
         // Two pages side by side: only the Duo open (its inner display is
         // regular both ways; no other iPhone is), sideways, and not in
         // Split View. They part at the middle of the screen, the fold.
         let open = across == .regular && down == .regular
-        let whole = window >= (Self.screenWidth ?? window) - 1
-        let sideways = window > nav.screenHeight
+        let whole = window >= screenWidth - 1
+        let sideways = window > height
         nav.leftWidth = systemColumn && open && whole && sideways ? window / 2 - insets.leading : 0
     }
 
@@ -290,7 +300,10 @@ struct RootView: View {
         UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
     }
 
-    private static var screenWidth: CGFloat? { scene?.screen.bounds.width }
+    /// The least a screen measures, top to bottom, for the rail: the Duo
+    /// folded is about 678 points upright and 466 sideways, and open and
+    /// sideways about 669.
+    private static let railHeight: CGFloat = 560
 
     /// The app's window stops short of the screen's right edge: Split View,
     /// with the app on the left.
@@ -420,19 +433,22 @@ struct Rail: View {
     @Environment(Nav.self) private var nav
     /// Where the first button starts, from the top of the screen.
     let top: CGFloat
+    private static let bottom: CGFloat = 38
+    @State private var buttonsHeight: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 12) {
-            // Side by side, a choice pushed in Settings has its own here.
-            if !(nav.wide && nav.tab == .settings && nav.columnTaken && nav.sheet == nil) {
-                buttons
+            // A choice pushed in Settings has its own here, back included.
+            if !(nav.tab == .settings && nav.columnTaken && nav.sheet == nil) {
+                VStack(spacing: 12) { buttons }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
             }
             Spacer(minLength: 0)
-            RailTabs()
+            RailTabs(room: nav.screenHeight - top - buttonsHeight - 24 - Self.bottom)
         }
         // From the screen's edges.
         .padding(.top, top)
-        .padding(.bottom, 38)
+        .padding(.bottom, Self.bottom)
         .animation(.default, value: nav.plus)
         .animation(.default, value: nav.canGoBack)
     }
@@ -458,9 +474,9 @@ struct Rail: View {
             RoundButton(systemImage: "chevron.left", label: "Back") { nav.back() }
         }
         if nav.shows(.wallets) {
-            ReorderButton().marksUse(of: .wallets)
+            ReorderButton(round: true).marksUse(of: .wallets)
             if !store.archivedWallets.isEmpty {
-                ArchivedButton(sheet: .archivedWallets).marksUse(of: .wallets)
+                ArchivedButton(sheet: .archivedWallets, round: true).marksUse(of: .wallets)
             }
         }
         if nav.shows(.budgets) {
@@ -481,6 +497,9 @@ struct Rail: View {
 struct RailTabs: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
+    /// How tall it can get with the names showing, without pushing the
+    /// buttons above it.
+    let room: CGFloat
     @State private var pressing = false
     @State private var hovered: Tab?
     @State private var showLabels = false
@@ -496,7 +515,11 @@ struct RailTabs: View {
     private var tabs: [Tab] { nav.railTabs }
     private let spring = Animation.spring(response: 0.35, dampingFraction: 0.75)
 
-    private var itemHeight: CGFloat { showLabels ? 58 : item }
+    private var itemHeight: CGFloat {
+        guard showLabels else { return item }
+        let count = CGFloat(tabs.count)
+        return max(item, min(58, (room - margin * 2 - gap * (count - 1)) / count))
+    }
     private var pitch: CGFloat { itemHeight + gap }
 
     var body: some View {
@@ -689,18 +712,31 @@ struct EditBudgetButton: View {
 }
 
 /// Turns dragging wallets into another order on and off; blue while on.
+/// Round in the rail; in a navigation bar, which has a glass of its own, a
+/// plain button (filled while on).
 struct ReorderButton: View {
     @Environment(Store.self) private var store
     @Environment(Nav.self) private var nav
+    var round = false
 
     var body: some View {
-        RoundButton(
-            systemImage: "arrow.up.arrow.down", label: "Reorder",
-            tint: nav.reordering ? store.accent : nil
-        ) {
-            withAnimation { nav.reordering.toggle() }
+        Group {
+            if round {
+                RoundButton(
+                    systemImage: "arrow.up.arrow.down", label: "Reorder",
+                    tint: nav.reordering ? store.accent : nil, action: toggle)
+            } else {
+                Button(
+                    "Reorder",
+                    systemImage: nav.reordering ? "arrow.up.arrow.down.circle.fill" : "arrow.up.arrow.down",
+                    action: toggle)
+            }
         }
         .accessibilityAddTraits(nav.reordering ? .isSelected : [])
+    }
+
+    private func toggle() {
+        withAnimation { nav.reordering.toggle() }
     }
 }
 
@@ -708,9 +744,14 @@ struct ReorderButton: View {
 struct ArchivedButton: View {
     @Environment(Nav.self) private var nav
     let sheet: Sheet
+    var round = false
 
     var body: some View {
-        RoundButton(systemImage: "archivebox", label: "Archived") { nav.sheet = sheet }
+        if round {
+            RoundButton(systemImage: "archivebox", label: "Archived") { nav.sheet = sheet }
+        } else {
+            Button("Archived", systemImage: "archivebox") { nav.sheet = sheet }
+        }
     }
 }
 
