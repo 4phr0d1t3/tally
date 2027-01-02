@@ -80,8 +80,11 @@ enum Sheet: Identifiable, Hashable {
 @Observable
 final class Nav {
     var tab: Tab = .movements
-    /// Bumped when a tab is left: it is built again, so it opens at the top.
+    /// Bumped after a scrolled tab is left: it is built again, so it opens
+    /// at the top.
     var builds: [Tab: Int] = [:]
+    /// The pages scrolled since they were built. No view shows it.
+    @ObservationIgnored var scrolled: Set<Tab> = []
     var settingsPath: [Page] = []
     var sheet: Sheet?
     /// iPhone Duo: the system's bars stand on the right, and ours join them
@@ -163,6 +166,8 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var down
     @State private var nav = Nav()
     @State private var railWidth: CGFloat = 0
+    /// Builds again the pages left behind, once the user stays on one.
+    @State private var tidying: Task<Void, Never>?
     /// The column's width the last time the system gave one: what Split
     /// View on the left keeps clear.
     @AppStorage("railWidth") private var learnedRailWidth: Double = 0
@@ -176,8 +181,8 @@ struct RootView: View {
             if nav.rail {
                 // Every page stays built, and only the current one shows, as
                 // in Apple's TabView: switching costs nothing (building a page
-                // on release made the rail's animation stutter). A tab left
-                // behind is built again, hidden, to open at the top.
+                // on release made the rail's animation stutter). A scrolled one
+                // left behind is built again, hidden, to open at the top.
                 ZStack {
                     ForEach(nav.railTabs, id: \.self) { tab in
                         let shown = tab == nav.front
@@ -211,16 +216,22 @@ struct RootView: View {
         }
         .environment(nav)
         .onChange(of: nav.tab) { left, _ in
-            // Once the switch has drawn, so building it again, hidden,
-            // does not stutter the rail; not if the user came back already.
-            // Side by side, a pair is left whole.
-            let leaving: [Tab] = nav.wide ? [left.front, left.front.partner].compactMap { $0 } : [left]
-            Task {
-                try? await Task.sleep(for: .milliseconds(500))
-                if !leaving.contains(nav.tab) {
-                    for page in leaving { nav.builds[page, default: 0] += 1 }
-                    if left == .settings { nav.settingsPath = [] }
+            // Only once the user stays on a page: building the ones left
+            // behind while switching quickly made the rail stutter. Only
+            // the scrolled ones, one at a time, and none on screen.
+            if #unavailable(iOS 18) { nav.scrolled.insert(left) }
+            tidying?.cancel()
+            tidying = Task {
+                try? await Task.sleep(for: .seconds(1))
+                for page in Tab.allCases where nav.scrolled.contains(page) {
+                    if Task.isCancelled { return }
+                    if nav.shows(page) { continue }
+                    nav.scrolled.remove(page)
+                    nav.builds[page, default: 0] += 1
+                    try? await Task.sleep(for: .milliseconds(150))
                 }
+                if Task.isCancelled { return }
+                if !nav.shows(.settings) && !nav.settingsPath.isEmpty { nav.settingsPath = [] }
             }
         }
         // Read here, where a change of color redraws the screen.
@@ -402,7 +413,10 @@ private struct MarksUse: ViewModifier {
                 including: nav.wide ? .all : .subviews)
         if #available(iOS 18, *) {
             tapped.onScrollPhaseChange { _, phase in
-                if phase == .interacting { nav.used(tab) }
+                if phase == .interacting {
+                    nav.used(tab)
+                    nav.scrolled.insert(tab)
+                }
             }
         } else {
             tapped

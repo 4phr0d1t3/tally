@@ -138,6 +138,7 @@ struct SettingsView: View {
         } message: {
             Text("Tally uses your iPhone's Face ID, Touch ID or passcode. Turn on a passcode in the iPhone's Settings.")
         }
+        .marksUse(of: .settings)
         .navigationTitle("Settings")
         .toolbar {
             if !nav.rail {
